@@ -18,6 +18,10 @@ RUN composer create-project laravel/laravel . '^12.0' --prefer-dist --no-dev --n
     && php artisan vendor:publish --tag=erd-migrations --force \
     && rm -f .env
 
+# Keep demo-only navigation in the demo Laravel host. The Composer package
+# itself reserves only /erd and must not change a consuming application's root.
+COPY demo/routes/web.php /app/routes/web.php
+
 ENV APP_ENV=local APP_DEBUG=false DB_CONNECTION=sqlite \
     DB_DATABASE=/var/lib/erd4dev/database.sqlite SESSION_DRIVER=file \
     CACHE_STORE=file QUEUE_CONNECTION=sync LOG_CHANNEL=stderr

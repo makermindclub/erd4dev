@@ -9,6 +9,7 @@ function fixture(size, batchSize = 10) {
     let sequence = 0;
     const stop = renderNodesInBatches(() => nodes, count => counts.push(count), {
         batchSize,
+        pauseMs: 0,
         schedule: fn => { pending.set(++sequence, fn); return sequence; },
         cancel: id => pending.delete(id),
     });
@@ -30,6 +31,24 @@ test('large graphs yield between batches and preserve every original node', () =
     assert.equal(f.pending.size, 0);
     assert.deepEqual(f.nodes, original);
     f.nodes.forEach((node, index) => assert.equal(node, original[index]));
+});
+test('pauses after each ten nodes and cancels the pending pause on destroy', () => {
+    const counts = [];
+    let frame;
+    let resume;
+    const stop = renderNodesInBatches(() => Array(25), count => counts.push(count), {
+        batchSize: 6,
+        schedule: fn => { frame = fn; },
+        cancel: () => {},
+        schedulePause: (fn, delay) => { resume = fn; assert.equal(delay, 80); return 0; },
+        cancelPause: id => { assert.equal(id, 0); resume = undefined; },
+    });
+    frame(); frame();
+    assert.deepEqual(counts, [6, 10]);
+    resume(); frame(); frame();
+    assert.deepEqual(counts, [6, 10, 16, 20]);
+    stop();
+    assert.equal(resume, undefined);
 });
 test('partial batches, empty graphs and disabled batching complete', () => {
     for (const [size, batchSize, expected] of [[21, 10, [10, 20, Infinity]], [0, 10, [Infinity]], [30, 0, [Infinity]], [3, 10, [Infinity]]]) {

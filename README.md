@@ -146,9 +146,11 @@ sh tests/docker-smoke.sh erd4dev:local
 
 ### Rendering large diagrams in batches
 
-ER and relational canvases reveal their initial node DOM across animation frames, with a visible progress counter. The complete graph remains in WireFlow and Livewire throughout loading: the renderer never removes unrendered tables from the model. Subsequent additions render normally. Pending frames are cancelled when the canvas is destroyed.
+ER and relational canvases reveal their initial node DOM across animation frames, with a visible progress counter and an 80 ms pause after every ten nodes during loading. The complete graph remains in WireFlow and Livewire throughout loading: the renderer never removes unrendered tables from the model. Subsequent additions render normally. Pending frames and pauses are cancelled when the canvas is destroyed.
 
 Set `node_render_batch_size` in `config/erd.php` to tune nodes per frame (default **2**). Use `0` for a single render when comparing performance. This spreads the initial node rendering work; it does not reduce database import time, snapshot size, or the final DOM size.
+
+Relational boards with at least 40 tables skip painting elements outside the viewport and its rendering margin. Image exports capture the full diagram on a separate canvas.
 
 Create repeatable, synthetic delivery-domain diagram fixtures in a disposable host application:
 
@@ -167,6 +169,7 @@ npm ci
 npx playwright install chromium
 node tests/browser/render-benchmark.mjs http://localhost:8080/erd/boards/relational/ID 30
 CHECK_EDITING=1 node tests/browser/render-benchmark.mjs http://localhost:8080/erd/boards/relational/ID 30
+CHECK_PAN=1 CHECK_IMAGE=1 node tests/browser/render-benchmark.mjs http://localhost:8080/erd/boards/relational/ID 60
 ```
 
 Optional `CHROME_BIN` and `PLAYWRIGHT_MODULE` environment variables select an existing browser and Playwright installation. `CHECK_EDITING=1` also renames/restores a table, checks SQL export includes every table, and reloads the saved diagram. Use disposable fixtures for this check.
@@ -197,7 +200,7 @@ To run the package inside a disposable Laravel host app, with the current checko
 docker compose -f demo/compose.yaml up --build
 ```
 
-Open `http://localhost:8080/erd` (or `http://buntinho:8080/erd` when running on that host). The container creates a Laravel application, uses SQLite for saved diagrams, and exposes the package's normal dashboard, Livewire update endpoint, schema editor and relational editor. Local-environment access is enabled by the package middleware. Generated Blueprint drafts are written to `demo/blueprints/` on the host; the SQLite database lives in `demo/storage/`. Both are ignored by Git. Stop the container with `Ctrl+C` and remove it with `docker compose -f demo/compose.yaml down`.
+Open `http://localhost:8080/` or `http://localhost:8080/erd` (use `buntinho` instead of `localhost` when running on that host). In this demo container only, `/` redirects to `/erd`; installing ERD4Dev through Composer does not change the host application's root route. The container creates a Laravel application, uses SQLite for saved diagrams, and exposes the package's normal dashboard, Livewire update endpoint, schema editor and relational editor. Local-environment access is enabled by the package middleware. Generated Blueprint drafts are written to `demo/blueprints/` on the host; the SQLite database lives in `demo/storage/`. Both are ignored by Git. Stop the container with `Ctrl+C` and remove it with `docker compose -f demo/compose.yaml down`.
 
 The `demo/` harness is excluded from Composer archives via `.gitattributes`; it does not add a web app or deployment step to the release workflow on `main`.
 

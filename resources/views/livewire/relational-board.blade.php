@@ -190,6 +190,8 @@ x-data="{
                     'nodesConnectable' => false,
                     'edgesReconnectable' => false,
                     'elementsSelectable' => true,
+                    'cullingAutoThreshold' => 40,
+                    'cullingBuffer' => 120,
                     'edgeTypes' => [
                         'relational-self-loop' => \ArtisanFlow\WireFlow\View\Components\WireFlow::js('window.relationalSelfLoopPath'),
                     ],
