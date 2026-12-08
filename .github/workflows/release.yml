@@ -91,7 +91,7 @@ jobs:
   container:
     needs: [test, release]
     if: >-
-      always() && needs.test.result == 'success' &&
+      !cancelled() && needs.test.result == 'success' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       (github.ref == 'refs/heads/develop' ||
        (github.ref == 'refs/heads/main' && needs.release.result == 'success'))
