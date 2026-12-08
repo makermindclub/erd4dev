@@ -4,6 +4,7 @@ import './erd/markers';
 import './erd/canvas-controller';
 import './erd/relationship-editor';
 import './erd/node-measurement';
+import './erd/render-batches.mjs';
 import './erd/export-image';
 import './erd/relationship-guide.mjs';
 import { relationalSelfLoopPath } from './erd/relational-self-loop';

@@ -182,7 +182,7 @@ x-data="{
 
     <section class="relative min-h-0 flex-1 overflow-hidden">
         @if ($tables)
-            <x-flow wire:ignore :nodes="$nodes" :edges="$edges" :controls="true" :minimap="true"
+            <x-erd-flow wire:ignore :nodes="$nodes" :edges="$edges" :controls="true" :minimap="true"
                 background="dots" default-edge-type="floating"
                 :config="[
                     'connectionMode' => 'loose',
@@ -343,7 +343,7 @@ x-data="{
                 </x-slot:node>
 
                 <x-erd::board-background-picker model="relational model" />
-            </x-flow>
+            </x-erd-flow>
         @else
             <div class="flex h-full items-center justify-center p-8 text-center">
                 <div>

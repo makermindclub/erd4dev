@@ -480,4 +480,26 @@ class PackageIntegrationTest extends TestCase
         }
     }
 
+    public function test_performance_seed_creates_repeatable_diagrams_without_domain_tables(): void
+    {
+        $this->artisan('erd:seed-performance', ['--tables' => '10,20,30', '--columns' => 8])->assertSuccessful();
+        foreach ([10, 20, 30] as $count) {
+            $diagram = Diagram::where('name', "Performance: {$count} tables")->firstOrFail();
+            $this->assertCount($count, $diagram->data['tables']);
+            $this->assertCount($count - 1, $diagram->data['foreignKeys']);
+            $this->assertCount(8, $diagram->data['tables'][0]['columns']);
+        }
+        $this->artisan('erd:seed-performance', ['--tables' => '10,20,30', '--columns' => 8])->assertSuccessful();
+        $this->assertSame(3, Diagram::count());
+        $this->assertFalse(Schema::hasTable('customers_1'));
+    }
+
+    public function test_performance_seed_validates_all_sizes_before_writing(): void
+    {
+        foreach (['10,wrong', '0', '501', '1.5'] as $sizes) {
+            $this->artisan('erd:seed-performance', ['--tables' => $sizes])->assertFailed();
+        }
+        $this->assertSame(0, Diagram::count());
+    }
+
 }

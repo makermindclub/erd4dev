@@ -119,6 +119,76 @@ The package's development configuration accepts alpha dependencies and prefers s
 
 Include the compiled `dist/erd.js` and `dist/erd.css` in releases; consumers do not need Node.js or a frontend build.
 
+### Published Docker images (GHCR)
+
+The **Test and release** workflow publishes `ghcr.io/makermindclub/erd4dev:develop` after tests and a standalone-container persistence check pass on `develop`. Releases on `main` publish `:latest`, the release tag (for example `:v0.3.0`), and a commit tag. Images support Linux AMD64 and ARM64. A tag becomes available only after its publication job completes.
+
+The package owner must set the container package visibility to **Public** in its GitHub package settings once after first publication. Public packages can be pulled without a GitHub login. GitHub currently provides free GHCR storage and bandwidth; this distributes the image, while the machine running it is supplied by the user. See [GitHub Packages billing](https://docs.github.com/en/billing/concepts/product-billing/github-packages).
+
+```bash
+docker run -d --name erd4dev \
+  -p 127.0.0.1:8080:8000 \
+  -v erd4dev-data:/var/lib/erd4dev \
+  -v erd4dev-blueprints:/app/blueprints \
+  ghcr.io/makermindclub/erd4dev:develop
+```
+
+Open `http://localhost:8080/erd`. No checkout, Composer installation, database server, or manual migrations are needed. The data volume preserves diagrams and a randomly generated installation key across container replacements; the Blueprint volume preserves generated drafts. Back up both volumes. `APP_KEY` can also be supplied explicitly.
+
+This image runs the shared editor in Laravel's local environment with debug output disabled and the PHP development server. It has no login or per-user isolation. The command binds to localhost; remote access should pass through an authenticated proxy or SSH tunnel.
+
+To build and verify locally:
+
+```bash
+docker build -f demo/Dockerfile -t erd4dev:local .
+sh tests/docker-smoke.sh erd4dev:local
+```
+
+### Rendering large diagrams in batches
+
+ER and relational canvases reveal their initial node DOM across animation frames, with a visible progress counter. The complete graph remains in WireFlow and Livewire throughout loading: the renderer never removes unrendered tables from the model. Subsequent additions render normally. Pending frames are cancelled when the canvas is destroyed.
+
+Set `node_render_batch_size` in `config/erd.php` to tune nodes per frame (default **2**). Use `0` for a single render when comparing performance. This spreads the initial node rendering work; it does not reduce database import time, snapshot size, or the final DOM size.
+
+Create repeatable, synthetic delivery-domain diagram fixtures in a disposable host application:
+
+```bash
+php artisan erd:seed-performance --tables=10,20,30,100 --columns=12
+# Inside a running published container:
+docker exec erd4dev php artisan erd:seed-performance
+```
+
+The command creates diagram records, never domain tables or customer/order records. It prints board URLs and reuses existing diagrams with the same fixture names; it does not overwrite them. These fixtures are synthetic and do not contain the Bee Delivery database schema or records.
+
+The browser benchmark records complete-load time, long tasks, frame gaps, visible-node counts and snapshot bytes. With Playwright and Chromium installed:
+
+```bash
+npm ci
+npx playwright install chromium
+node tests/browser/render-benchmark.mjs http://localhost:8080/erd/boards/relational/ID 30
+CHECK_EDITING=1 node tests/browser/render-benchmark.mjs http://localhost:8080/erd/boards/relational/ID 30
+```
+
+Optional `CHROME_BIN` and `PLAYWRIGHT_MODULE` environment variables select an existing browser and Playwright installation. `CHECK_EDITING=1` also renames/restores a table, checks SQL export includes every table, and reloads the saved diagram. Use disposable fixtures for this check.
+
+An indicative Chromium run on 2026-12-08 with 30 tables, 12 columns each, and 29 foreign keys measured:
+
+| Initial rendering | Largest long task | Complete load | Snapshot |
+| --- | --- | --- | --- |
+| Single render | 8,478 ms | 12,172 ms | 94,481 bytes |
+| 10 nodes per frame | 3,238 ms | 10,659 ms | 94,481 bytes |
+| 2 nodes per frame | 881 ms | 11,064 ms | 94,481 bytes |
+
+These are individual local runs, not guaranteed timings. The main gain is shorter uninterrupted pauses, while the same complete model is rendered. The 100-table fixture is available for heavier profiling; it is not covered by these timing results.
+
+To rebuild distributed assets after source changes:
+
+```bash
+composer install
+npm ci
+npm run build
+```
+
 ### Browser demo in Docker
 
 To run the package inside a disposable Laravel host app, with the current checkout mounted as a local Composer path dependency:

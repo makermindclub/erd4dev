@@ -8,4 +8,6 @@ return [
     // This is a shared administrative workspace, not per-user storage.
     'middleware' => ['web', AuthorizeErd::class],
     'table' => 'erd_diagrams',
+    // Initial DOM nodes per animation frame. Set to 0 for a single render.
+    'node_render_batch_size' => 2,
 ];

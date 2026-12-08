@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+vendor
+node_modules
+demo/storage
+demo/blueprints
+.phpunit.cache
+__pycache__
