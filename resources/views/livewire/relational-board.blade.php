@@ -33,7 +33,7 @@ x-data="{
         { label: 'Other', types: ['boolean', 'uuid', 'json', 'xml', 'enum', 'custom'] },
     ],
 }"
-    x-init="shortcutsCleanup = window.installBoardShortcuts($el, $wire, 'relational'); $nextTick(() => { const canvas = $el.querySelector('.flow-container'); connectionsCleanup = window.installRelationalConnections(canvas); relationshipHelpCleanup = window.installRelationshipHelp(canvas, $wire); })"
+    x-init="shortcutsCleanup = window.installBoardShortcuts($el, $wire, 'relational'); $nextTick(() => { const canvas = $el.querySelector('.flow-container'); connectionsCleanup = window.installRelationalConnections(canvas, $wire); relationshipHelpCleanup = window.installRelationshipHelp(canvas, $wire); })"
     @relational-saved.window="showNotice('Changes saved to the relational model only.')"
     @relational-regenerated.window="showNotice('Relational model regenerated from ER.')"
     @relational-edit-rejected.window="showNotice($event.detail.message, 'warning')"
@@ -104,7 +104,9 @@ x-data="{
         <button type="button" @click="guideOpen = false" aria-label="Close guide">✕</button>
     </div>
 
-    @include('erd::livewire.partials.relational-structure-editor')
+    @if ($showStructureEditor)
+        @include('erd::livewire.partials.relational-structure-editor')
+    @endif
 
     <div x-show="$wire.showDraftNotice" x-cloak x-effect="if ($wire.showDraftNotice) $nextTick(() => $refs.draftClose.focus())" class="rel-modal rel-draft-overlay" role="dialog" aria-modal="true" aria-labelledby="draft-title"
         @click.self="$wire.showDraftNotice = false" @keydown.escape.window="$wire.showDraftNotice = false">
@@ -198,6 +200,8 @@ x-data="{
                 ]"
                 @node-drag-end="onNodeDragEnd" style="width: 100%; height: 100%;">
                 <x-slot:node>
+                    <div x-data="erdTableDetails" :data-erd-details="String(detailsVisible)">
+                    <template x-if="detailsVisible">
                     <article class="rel-node">
                         <header class="rel-node-head">
                             <div class="rel-node-title nodrag">
@@ -342,6 +346,13 @@ x-data="{
                             </form>
                         @endif
                     </article>
+                    </template>
+                    <article x-show="!detailsVisible" class="rel-node rel-node-placeholder"
+                        :style="{ height: Math.max(80, node.dimensions?.height || 120) + 'px' }">
+                        <header class="rel-node-head"><strong x-text="node.data.name"></strong></header>
+                        <p class="p-4 text-sm text-slate-400"><span x-text="node.data.columns.length"></span> columns · Zoom in to edit</p>
+                    </article>
+                    </div>
                 </x-slot:node>
 
                 <x-erd::board-background-picker model="relational model" />

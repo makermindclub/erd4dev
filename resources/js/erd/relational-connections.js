@@ -69,10 +69,18 @@ export function refreshRelationalConnections(container, flow, nodeId = null, edg
     }
 }
 
-export function installRelationalConnections(container) {
+export function applyDragEdgeGeometry(flow, edges) {
+    for (const edge of edges) {
+        const current = flow.getEdge(edge.id);
+        if (current) Object.assign(current, edge);
+    }
+}
+
+export function installRelationalConnections(container, wire = null) {
     if (!container) return;
     const flow = window.Alpine.$data(container);
     if (!flow) return;
+    const stopEdgeSync = wire?.on('erd-sync-drag-edges', ({ edges }) => applyDragEdgeGeometry(flow, edges));
 
     let viewportMoving = false;
     let viewportSettleTimer;
@@ -143,6 +151,7 @@ export function installRelationalConnections(container) {
     correctEdges(null);
 
     return () => {
+        stopEdgeSync?.();
         observer.disconnect();
         viewportObserver.disconnect();
         clearTimeout(viewportSettleTimer);

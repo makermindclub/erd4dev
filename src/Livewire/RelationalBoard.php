@@ -10,6 +10,7 @@ use InvalidArgumentException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Makermind\Erd4dev\Livewire\Concerns\HandlesDiagramJsonExport;
 use Makermind\Erd4dev\Models\Diagram;
@@ -142,6 +143,7 @@ class RelationalBoard extends Component
         $this->dispatch('relational-regenerated');
     }
 
+    #[Renderless]
     public function onNodeDragEnd(string $nodeId, array $position): void
     {
         if (! is_numeric($position['x'] ?? null) || ! is_numeric($position['y'] ?? null)) {
@@ -153,14 +155,26 @@ class RelationalBoard extends Component
                 continue;
             }
 
+            $previousEdges = array_column($this->buildVisibleEdges(), null, 'id');
             $table['x'] = max(-10000, min(10000, (int) round($position['x'])));
             $table['y'] = max(-10000, min(10000, (int) round($position['y'])));
-            break;
+            $savedPosition = ['x' => $table['x'], 'y' => $table['y']];
+            unset($table);
+
+            $this->persistCurrentData();
+            // Flow already moved this table and its connected paths locally.
+            // Only reconcile rounding/bounds; rebuilding the graph on every
+            // drop reinitializes controls and redraws unrelated relationships.
+            $this->flowUpdateNode($nodeId, ['position' => $savedPosition]);
+            $changedEdges = array_values(array_filter($this->buildVisibleEdges(), fn (array $edge): bool =>
+                ($edge['source'] === $nodeId || $edge['target'] === $nodeId)
+                && $edge !== ($previousEdges[$edge['id']] ?? null)));
+            if ($changedEdges !== []) {
+                $this->dispatch('erd-sync-drag-edges', edges: $changedEdges);
+            }
+            return;
         }
         unset($table);
-
-        $this->persistCurrentData();
-        $this->syncCanvas();
     }
 
     public function updateColumnType(string $tableId, string $columnId, string $type): void

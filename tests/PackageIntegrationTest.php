@@ -113,6 +113,8 @@ class PackageIntegrationTest extends TestCase
         $this->get('/erd')->assertOk()
             ->assertSee('/erd/assets/erd.css', false)
             ->assertSee('/erd/assets/erd.js', false)
+            ->assertSee('/erd/assets/erd.js?v='.substr(hash_file('sha256', __DIR__.'/../dist/erd.js'), 0, 12), false)
+            ->assertSee('/erd/assets/erd.css?v='.substr(hash_file('sha256', __DIR__.'/../dist/erd.css'), 0, 12), false)
             ->assertDontSee('@vite', false)
             ->assertDontSee('Create conversion example project')
             ->assertDontSee('Conversion matrix');
@@ -500,6 +502,97 @@ class PackageIntegrationTest extends TestCase
             $this->artisan('erd:seed-performance', ['--tables' => $sizes])->assertFailed();
         }
         $this->assertSame(0, Diagram::count());
+    }
+
+    public function test_dragging_one_table_only_acknowledges_its_position_without_rendering_the_board(): void
+    {
+        $this->artisan('erd:seed-performance', ['--tables' => '10'])->assertSuccessful();
+        $diagram = Diagram::where('name', 'Performance: 10 tables')->firstOrFail();
+        $before = $diagram->data;
+        $id = $before['tables'][0]['id'];
+        $board = Livewire::test(RelationalBoard::class, ['diagram' => $diagram]);
+        $expected = $before;
+        $expected['tables'] = $board->get('tables');
+        $board->call('onNodeDragEnd', $id, ['x' => 70.6, 'y' => 250.2]);
+        $expected['tables'][0]['x'] = 71;
+        $expected['tables'][0]['y'] = 250;
+        // Existing persistence also records these derived metadata fields.
+        $expected['customized'] = false;
+        $this->assertEquals($expected, $diagram->fresh()->data);
+        $board->assertDispatched('flow:updateNode', id: $id, changes: ['position' => ['x' => 71, 'y' => 250]])
+            ->assertNotDispatched('flow:fromObject');
+        $this->assertCount(1, $board->effects['dispatches']);
+        $this->assertArrayNotHasKey('html', $board->effects);
+    }
+
+    public function test_drag_ignores_invalid_or_unknown_nodes_and_clamps_saved_coordinates(): void
+    {
+        [$diagram] = $this->guidedRelationshipFixture();
+        $before = $diagram->data;
+        $id = $before['tables'][0]['id'];
+        $board = Livewire::test(RelationalBoard::class, ['diagram' => $diagram]);
+        foreach ([['missing', ['x' => 4, 'y' => 5]], [$id, ['x' => 'invalid', 'y' => 2]], [$id, ['x' => 2]]] as [$nodeId, $position]) {
+            $board->call('onNodeDragEnd', $nodeId, $position)->assertNotDispatched('flow:updateNode')->assertNotDispatched('flow:fromObject');
+            $this->assertEquals($before, $diagram->fresh()->data);
+        }
+        $board->call('onNodeDragEnd', $id, ['x' => 10001, 'y' => -10001])
+            ->assertDispatched('flow:updateNode', id: $id, changes: ['position' => ['x' => 10000, 'y' => -10000]]);
+        $this->assertSame(10000, $diagram->fresh()->data['tables'][0]['x']);
+        $this->assertSame(-10000, $diagram->fresh()->data['tables'][0]['y']);
+    }
+
+    public function test_drag_acknowledgement_stays_small_for_a_hundred_table_model(): void
+    {
+        $this->artisan('erd:seed-performance', ['--tables' => '100'])->assertSuccessful();
+        $diagram = Diagram::where('name', 'Performance: 100 tables')->firstOrFail();
+        // Exercise the large model without paying for its initial HTML render;
+        // the Livewire round trip and Renderless contract are checked above.
+        $board = new RelationalBoard;
+        $board->mount($diagram, new ErToRelationalTransformer);
+        $before = $board->tables;
+        $id = $before[0]['id'];
+        $board->onNodeDragEnd($id, ['x' => 80, 'y' => 300]);
+        $events = \Livewire\store($board)->get('dispatched');
+        $this->assertCount(1, $events);
+        $event = $events[0]->serialize();
+        $this->assertSame('flow:updateNode', $event['name']);
+        $this->assertSame(['position' => ['x' => 80, 'y' => 300]], $event['params']['changes']);
+        $this->assertLessThan(200, strlen(json_encode($event)));
+        $saved = $diagram->fresh()->data;
+        $this->assertCount(100, $saved['tables']);
+        $this->assertCount(99, $saved['foreignKeys']);
+        $this->assertEquals(array_slice($before, 1), array_slice($saved['tables'], 1));
+        $this->assertSame(80, $saved['tables'][0]['x']);
+        $this->assertSame(300, $saved['tables'][0]['y']);
+    }
+
+    public function test_relationship_editor_is_only_rendered_when_opened(): void
+    {
+        [$diagram] = $this->guidedRelationshipFixture();
+        Livewire::test(RelationalBoard::class, ['diagram' => $diagram])
+            ->assertDontSee('id="structure-title"', false)
+            ->call('openStructureEditor')
+            ->assertSee('id="structure-title"', false)
+            ->assertSee('Describe the relationship')
+            ->set('showStructureEditor', false)
+            ->assertDontSee('id="structure-title"', false);
+    }
+
+    public function test_dragging_across_another_table_updates_only_changed_incident_edges(): void
+    {
+        $this->artisan('erd:seed-performance', ['--tables' => '3'])->assertSuccessful();
+        $diagram = Diagram::where('name', 'Performance: 3 tables')->firstOrFail();
+        $board = Livewire::test(RelationalBoard::class, ['diagram' => $diagram]);
+        $id = $board->get('tables')[0]['id'];
+        $oldEdges = $board->instance()->buildEdges();
+        $board->call('onNodeDragEnd', $id, ['x' => 2000, 'y' => 60]);
+        $newEdges = $board->instance()->buildEdges();
+        $this->assertNotSame($oldEdges[0]['sourceHandle'], $newEdges[0]['sourceHandle']);
+        $this->assertSame($oldEdges[1], $newEdges[1]);
+        $board->assertDispatched('erd-sync-drag-edges', edges: [$newEdges[0]])
+            ->assertNotDispatched('flow:fromObject');
+        $this->assertCount(2, $board->effects['dispatches']);
+        $this->assertArrayNotHasKey('html', $board->effects);
     }
 
 }

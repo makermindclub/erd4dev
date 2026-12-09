@@ -152,6 +152,17 @@ Set `node_render_batch_size` in `config/erd.php` to tune nodes per frame (defaul
 
 Relational boards with at least 40 tables skip painting elements outside the viewport and its rendering margin. Image exports capture the full diagram on a separate canvas.
 
+Relational boards with 40 or more tables mount detailed column editors only near the visible area. At zoom levels below 45%, lightweight table cards keep the overview responsive. Focused fields and tables being dragged stay mounted. All tables and foreign keys remain in the model and in SQL, JSON and image exports. The relationship editor is rendered when opened.
+
+Dropping a table saves its coordinates without rendering the board again. Only the moved node is acknowledged; if crossing another table changes a relationship's handles or label, only those connected edges are patched. Package JS/CSS URLs include a content hash so a page reload fetches updated assets after deployment.
+
+To check real pointer dragging, saved positions, editor visibility and offscreen-table editing against disposable fixtures:
+
+```bash
+EXPECT_INCREMENTAL=1 node tests/browser/drag-benchmark.mjs http://localhost:8080/erd/boards/relational/ID 100
+node tests/browser/large-board-check.mjs http://localhost:8080/erd/boards/relational/ID
+```
+
 Create repeatable, synthetic delivery-domain diagram fixtures in a disposable host application:
 
 ```bash

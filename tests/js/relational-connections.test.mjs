@@ -1,6 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { refreshRelationalConnections } from '../../resources/js/erd/relational-connections.js';
+import { refreshRelationalConnections, applyDragEdgeGeometry } from '../../resources/js/erd/relational-connections.js';
+
+test('a drop patches only changed edges and preserves their live identity and selection', () => {
+    const edges = [{ id: 'a', source: 'one', target: 'two', sourceHandle: 'left', selected: true },
+        { id: 'b', sourceHandle: 'right' }];
+    const first = edges[0];
+    const other = { ...edges[1] };
+    applyDragEdgeGeometry({ getEdge: id => edges.find(edge => edge.id === id) }, [
+        { id: 'a', sourceHandle: 'right', label: 'N:1' }, { id: 'deleted', sourceHandle: 'left' },
+    ]);
+    assert.equal(edges[0], first);
+    assert.equal(first.sourceHandle, 'right');
+    assert.equal(first.selected, true);
+    assert.deepEqual(edges[1], other);
+    assert.equal(edges.length, 2);
+});
 
 test('refreshing changed paths measures handles only for those edges', () => {
     const previousCss = globalThis.CSS;
