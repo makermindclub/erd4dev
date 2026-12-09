@@ -30,6 +30,9 @@ try {
     const before = await page.evaluate(() => {
         const flow = window.Alpine.$data(document.querySelector('.flow-container'));
         const node = flow.nodes[0];
+        // Repeated runs can leave fixture tables overlapping. Bring this table
+        // above its neighbours so the mouse really grabs the requested node.
+        node.zIndex = Math.max(...flow.nodes.map(n => n.zIndex || 0)) + 1;
         // Keep the pointer away from canvas edges: automatic camera panning is
         // a different gesture and would contaminate node-drag measurements.
         flow.setViewport({ x: 200 - node.position.x, y: 160 - node.position.y, zoom: 1 });
@@ -40,6 +43,8 @@ try {
     await page.waitForTimeout(500);
     const box = await page.locator(`[data-flow-node-id="${before.id}"]`).boundingBox();
     assert.ok(box);
+    assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)
+        ?.closest('[data-flow-node-id]')?.dataset.flowNodeId, { x: box.x + 6, y: box.y + 6 }), before.id);
     await page.mouse.move(box.x + 6, box.y + 6);
     const start = await page.evaluate(() => performance.now());
     await page.mouse.down();
