@@ -140,6 +140,10 @@ class ProjectDashboard extends Component
         $this->importError = '';
         try {
             $data = $importer->import($this->importConnection);
+            if ($this->hideLaravelTablesOnImport) {
+                $prefix = (string) config("database.connections.{$this->importConnection}.prefix", '');
+                $data = (new LaravelTableFilter)->snapshot($data, $prefix);
+            }
         } catch (InvalidArgumentException $exception) {
             $this->importError = $exception->getMessage();
 
@@ -149,25 +153,6 @@ class ProjectDashboard extends Component
             $this->importError = 'Could not read the schema. Check the connection settings and metadata read permissions.';
 
             return;
-        }
-
-        if ($this->hideLaravelTablesOnImport) {
-            $originalCount = count($data['tables'] ?? []);
-            $data['tables'] = (new LaravelTableFilter)->tables($data['tables'] ?? []);
-            $includedIds = array_column($data['tables'], 'id');
-            $data['foreignKeys'] = array_values(array_filter(
-                $data['foreignKeys'] ?? [],
-                fn (array $key): bool => in_array($key['fromTable'] ?? null, $includedIds, true)
-                    && in_array($key['toTable'] ?? null, $includedIds, true),
-            ));
-            if ($data['tables'] === []) {
-                $this->importError = 'No application tables were found after hiding Laravel internal tables. Turn off the hide option to import this schema.';
-
-                return;
-            }
-            if (count($data['tables']) < $originalCount) {
-                $data['warnings'][] = 'Laravel internal tables were excluded during import. The users table remains included.';
-            }
         }
 
         $diagram = Diagram::create([

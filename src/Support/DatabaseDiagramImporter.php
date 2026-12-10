@@ -3,6 +3,7 @@
 namespace Makermind\Erd4dev\Support;
 
 use Closure;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
@@ -27,7 +28,11 @@ final class DatabaseDiagramImporter
         if (! array_key_exists($connection, $this->connections())) {
             throw new InvalidArgumentException('Select a connection configured in Laravel.');
         }
-        $database = $this->read(fn () => DB::connection($connection));
+        return $this->importConnection($this->read(fn () => DB::connection($connection)), $connection);
+    }
+
+    public function importConnection(Connection $database, string $connection): array
+    {
         $dialect = $database->getDriverName() === 'mariadb' ? 'mysql' : $database->getDriverName();
         $schema = $this->read(fn () => $database->getSchemaBuilder());
         $tables = $this->read(fn () => $schema->getTables());

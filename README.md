@@ -203,6 +203,14 @@ npm ci
 npm run build
 ```
 
+### One-time database import
+
+In the Docker demo, open **Database → Use a one-time connection**. Choose PostgreSQL or MySQL/MariaDB and provide a host or IP reachable from the container, an optional port, and credentials. To discover databases, leave the database blank and choose **Browse databases**. PostgreSQL uses the `postgres` database for discovery by default. If the account cannot connect there, enter an accessible database before browsing.
+
+PostgreSQL supports required TLS, hostname verification with a custom CA, and mutual TLS with a custom CA and client certificate/key. Use a hostname that matches the server certificate in the verification modes. The one-time MySQL/MariaDB connection currently supports unencrypted transport only. Use a restricted database account with metadata access. Imported diagrams store the source database name and schema metadata. Credentials and uploaded TLS materials are used only for the request.
+
+Composer installations can enable this form with `ERD_AD_HOC_IMPORT=true` or the `erd.ad_hoc_import` configuration setting. Enable it only for a trusted administrative workspace, since it can connect to hosts reachable by the application. Use HTTPS when accessing the form remotely.
+
 ### Browser demo in Docker
 
 To run the package inside a disposable Laravel host app, with the current checkout mounted as a local Composer path dependency:

@@ -120,6 +120,9 @@
                             <small>Keep application tables and hide framework tables such as cache, jobs, and sessions. The users table is always included.</small>
                         </span>
                     </label>
+                    @if (config('erd.ad_hoc_import'))
+                        <p><a href="{{ route('erd.import.database') }}">Use a one-time connection</a></p>
+                    @endif
                     <p>Configure the connection and credentials in your Laravel project before importing.</p>
                 @elseif ($importFormat === 'sql')
                     <p>Tables, columns and keys are imported as an editable relational model. Data, routines, defaults, checks and generated expressions are omitted. Single and composite PRIMARY, UNIQUE and FOREIGN keys are recognized in CREATE TABLE and ALTER TABLE statements; UNIQUE indexes are also imported.</p>

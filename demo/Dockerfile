@@ -1,7 +1,8 @@
 FROM php:8.3-cli
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        git unzip \
+        git unzip libpq-dev \
+    && docker-php-ext-install pdo_mysql pdo_pgsql \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -22,7 +23,7 @@ RUN composer create-project laravel/laravel . '^12.0' --prefer-dist --no-dev --n
 # itself reserves only /erd and must not change a consuming application's root.
 COPY demo/routes/web.php /app/routes/web.php
 
-ENV APP_ENV=local APP_DEBUG=false DB_CONNECTION=sqlite \
+ENV ERD_AD_HOC_IMPORT=true APP_ENV=local APP_DEBUG=false DB_CONNECTION=sqlite \
     DB_DATABASE=/var/lib/erd4dev/database.sqlite SESSION_DRIVER=file \
     CACHE_STORE=file QUEUE_CONNECTION=sync LOG_CHANNEL=stderr
 

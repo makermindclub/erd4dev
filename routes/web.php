@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Livewire\Mechanisms\HandleRequests\RequireLivewireHeaders;
 use Makermind\Erd4dev\Http\Controllers\AssetController;
+use Makermind\Erd4dev\Http\Controllers\AdHocImportController;
 use Makermind\Erd4dev\Http\Controllers\UpdateController;
 use Makermind\Erd4dev\Livewire\ProjectDashboard;
 use Makermind\Erd4dev\Livewire\RelationalBoard;
@@ -17,6 +18,8 @@ Route::middleware(config('erd.middleware'))
             ->where('file', '.*')->name('assets');
         Route::post('/update', [UpdateController::class, '__invoke'])
             ->middleware(RequireLivewireHeaders::class)->name('update');
+        Route::get('/import/database', [AdHocImportController::class, 'show'])->name('import.database');
+        Route::post('/import/database', [AdHocImportController::class, 'store'])->name('import.database.store');
         Route::livewire('/', ProjectDashboard::class)->name('dashboard');
         Route::livewire('/schema', SchemaBoard::class)->name('schema.demo');
         Route::livewire('/boards/er/{diagram}', SchemaBoard::class)->name('boards.er');
