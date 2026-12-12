@@ -1,0 +1,64 @@
+# Scalable relational visualization — local validation
+
+Implemented from PRD v2.0 on a local branch based on `origin/develop`.
+
+The following user amendments take precedence over the original document:
+
+- The relational editor uses arrows and textual cardinalities (`1:N`, `N:1`, `1:1`, etc.).
+- Crow’s Foot belongs to the ER editor; its four existing symbols were reviewed and tested there.
+- Visual quality and responsiveness for ordinary models take priority over supporting hundreds of tables.
+
+## Behavior
+
+Tables without preferences open compact. Table View provides Compact, Keys Only and Full modes, global expand/collapse, optional column labels, compatible relationship grouping and optional semantic zoom. Individual overrides take precedence; selecting a global mode clears overrides. Full mode retains existing editing controls. Keys mode includes primary, foreign, unique and referenced columns without mounting editors.
+
+Preferences are stored under `diagram.data.visualization.tableView`, separately from tables and foreign keys. No migration is needed. SQL and structural JSON continue to include the full model. Visual actions do not refresh or rewrite cardinalities.
+
+Relationships keep stable table and column references in `edge.data`. The geometric resolver chooses table borders or visible column handles independently. Hover, focus and selection inspect FK details; composite relationships list all pairs. Compatible groups retain individual edge/FK IDs and display an explicit relationship count. Cardinality, optionality and direction participate in compatibility checks.
+
+The Arrange strategy is relational only; `BoardLayout` remains available unchanged to the conceptual editor. It analyzes distinct neighbors, directed incidence, loops, components and structural pivot hints. Bounded graph communities receive local hubs, topology-aware placement and two refinement passes. Real community boxes are packed without overlaps. Stable IDs/names break ties independently of input order. Actual browser dimensions are supplied to Arrange; changing a view alone does not move tables.
+
+The router uses candidate Manhattan paths followed by bounded A* over obstacle-border coordinates. Search considers at most 32 nearby obstacle coordinate sets and 2,500 states; collision checks still use all obstacles. A finite fallback preserves the relationship when endpoints are blocked or the search budget expires. Routing avoids endpoint rectangles as well as unrelated tables. The minimum Arrange corridor is 144px plus incident traffic; terminal stubs reserve 48px, corners are clamped to adjacent segment lengths, and table ports spread over each border with congestion penalties. These constraints cover the reported crowded connection example.
+
+Runtime connections and their cleanup belong to the canvas inside `wire:ignore`. Geometry is stored on the registered WireFlow instance, so a parent Livewire render cannot discard it. Resize, drag, view changes and affected obstacle paths enqueue bounded batches. No global Arrange runs while dragging or changing zoom.
+
+For very large relational boards (250+ nodes), only viewport shells are mounted. The complete model and minimap remain intact. Image export uses model geometry and can include unmounted tables; PNG/JPG preserve the chosen modes, paths, arrows and labels. This optimization does not alter small-board or ER mounting behavior.
+
+ER Crow’s Foot keeps exactly-one, zero-or-one, one-or-many and zero-or-many markers. A padded 42×34 SVG viewBox includes the complete strokes without changing the anchor, proportions, theme-aware circles or model semantics.
+
+## Validation
+
+Commands run locally:
+
+```sh
+vendor/bin/phpunit
+npm test
+npm run build
+php tests/layout-benchmark.php
+node tests/browser/scalable-visualization-check.mjs http://127.0.0.1:18080/erd/boards/relational/1
+node tests/browser/relational-geometry-check.mjs http://127.0.0.1:18080/erd/boards/relational/7
+node tests/browser/large-board-check.mjs http://127.0.0.1:18080/erd/boards/relational/3
+```
+
+Browser URLs are local disposable fixtures; IDs vary between installations. Import `tests/Fixtures/scalable-visualization.sql` as SQLite to reproduce the five-table geometry scenario, and `resources/examples/clinic-er.json` for the ER marker scenario. Create rendering fixtures using `php artisan erd:seed-performance`. The command’s batched fixture path now preserves unique IDs and positions beyond the production SQL import limit; that production limit remains unchanged.
+
+Results:
+
+- PHP: 63 tests, 152,468 assertions.
+- JavaScript: 42 tests; the new pure router/view modules have over 80% measured line coverage. PHP coverage instrumentation is not installed on this host.
+- All 16 source/target handle combinations produce finite orthogonal paths and explicit terminal segments.
+- The reported crowded-port case has a dedicated geometric regression test.
+- Mixed modes, deterministic Arrange, keyboard inspection, persisted preferences, semantic overrides and grouping passed in Chromium through Compose.
+- The compact/full obstacle fixture has seven relationships, including two self-loops: zero edge/table intersections and zero missing routes in both views.
+- On the 15-table fixture, compact table area was 547,200px² versus 3,140,700px² in full mode (82.6% lower), with zero column inputs in compact mode.
+- The existing 100-table editing check passed: pan to an offscreen table, rename/restore a column, zoom out/in and retain all 100 minimap entries. Nine detailed tables were mounted in the observed viewport.
+- Virtual export rendered all 500 tables and 499 edges while only eight node shells were initially mounted; panning mounted the last table correctly.
+- The ER clinic fixture rendered all four Crow’s Foot types with no invalid paths or browser errors.
+
+Raw measurements are saved beside this document. Timings are single local samples, sensitive to host load, not performance guarantees. The 100-table compact rendering sample was 8.95s versus the earlier 11.00s full-view sample. Pure layout benchmarks include chains, stars, trees, cycles, communities and dense graphs at 15/50/100/200/500 nodes. New layouts had zero overlaps throughout; the old dense fixture had 5/36/170 overlaps at 15/100/500 nodes. Some full-mode layouts use more space than the old algorithm to preserve corridors. Crossings are an optimization objective, not a zero-crossing guarantee.
+
+## Review boundaries
+
+Heuristic communities and pivots are visual classifications, not new model constraints. A* has an explicit fallback; dense or already overlapping manually placed tables can still force imperfect paths. Image export covers the existing PNG/JPG formats. Arrange is persisted as before; it does not introduce a server-side undo history.
+
+The branch is local and has not been merged or pushed to `develop`. User review of the local Compose environment remains the integration gate.

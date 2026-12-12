@@ -1,12 +1,28 @@
 <main data-structure-editable="{{ $sourceDiagramId === null ? 'true' : 'false' }}" class="erd-workspace relational-board flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100"
 x-data="{
+    viewState: @js($tableView),
+    semanticZoomLevel: 1,
+    setGlobalView(mode) {
+        this.viewState.defaultMode = mode; this.viewState.overrides = {};
+        this.$wire.setGlobalView(mode); this.$dispatch('erd-view-change');
+    },
+    setIndividualView(id, mode) {
+        this.viewState.overrides[id] = mode;
+        this.$wire.setTableView(id, mode); this.$dispatch('erd-view-change', { nodeId: id });
+    },
+    setViewOption(option, enabled) {
+        this.viewState[option] = enabled;
+        this.$wire.setViewOption(option, enabled); this.$dispatch('erd-view-change');
+    },
+    arrangeRelational() {
+        const flow = window.Alpine.$data(this.$el.closest('.relational-board').querySelector('.flow-container'));
+        this.$wire.organizeBoard(Object.fromEntries(flow.nodes.map(node => [node.id, node.dimensions])));
+    },
     dialect: @js($dialect),
     catalog: @js(\Makermind\Erd4dev\Support\DataTypeCatalog::forJs()),
     typeKind(type) { return this.catalog[this.dialect].kinds[type] ?? null; },
     shortcutsCleanup: null,
-    connectionsCleanup: null,
-    relationshipHelpCleanup: null,
-    destroy() { this.shortcutsCleanup?.destroy(); this.connectionsCleanup?.(); this.relationshipHelpCleanup?.(); },
+    destroy() { this.shortcutsCleanup?.destroy(); },
     guideOpen: false,
     notice: '',
     noticeKind: 'success',
@@ -33,7 +49,7 @@ x-data="{
         { label: 'Other', types: ['boolean', 'uuid', 'json', 'xml', 'enum', 'custom'] },
     ],
 }"
-    x-init="shortcutsCleanup = window.installBoardShortcuts($el, $wire, 'relational'); $nextTick(() => { const canvas = $el.querySelector('.flow-container'); connectionsCleanup = window.installRelationalConnections(canvas, $wire); relationshipHelpCleanup = window.installRelationshipHelp(canvas, $wire); })"
+    x-init="shortcutsCleanup = window.installBoardShortcuts($el, $wire, 'relational')"
     @relational-saved.window="showNotice('Changes saved to the relational model only.')"
     @relational-regenerated.window="showNotice('Relational model regenerated from ER.')"
     @relational-edit-rejected.window="showNotice($event.detail.message, 'warning')"
@@ -43,6 +59,17 @@ x-data="{
         :source-diagram-name="$sourceDiagramName" :tables-count="count($tables)"
         :columns-count="collect($tables)->sum(fn (array $table) => count($table['columns']))"
         :foreign-keys-count="count($foreignKeys)" />
+
+    <div class="rel-view-toolbar" aria-label="Table View">
+        <label>Table View <select aria-label="Table View" :value="viewState.defaultMode" @change="setGlobalView($event.target.value)">
+            <option value="compact">Compact View</option><option value="keys">Keys Only</option><option value="full">Full View</option>
+        </select></label>
+        <button type="button" @click="setGlobalView('compact')">Collapse All Tables</button>
+        <button type="button" @click="setGlobalView('full')">Expand All Tables</button>
+        <label><input type="checkbox" :checked="viewState.groupParallelRelationships" @change="setViewOption('groupParallelRelationships', $event.target.checked)"> Group Parallel Relationships</label>
+        <label><input type="checkbox" :checked="viewState.showColumnNamesOnEdges" @change="setViewOption('showColumnNamesOnEdges', $event.target.checked)"> Column names on edges</label>
+        <label><input type="checkbox" :checked="viewState.semanticZoom" @change="setViewOption('semanticZoom', $event.target.checked)"> Semantic Zoom</label>
+    </div>
 
     <div class="board-origin-status">
         @if ($sourceDiagramId)
@@ -212,8 +239,36 @@ x-data="{
                 ]"
                 @node-drag-end="onNodeDragEnd" style="width: 100%; height: 100%;">
                 <x-slot:node>
-                    <div x-data="erdTableDetails" :data-erd-details="String(detailsVisible)">
-                    <template x-if="detailsVisible">
+                    <div x-data="erdRelationalTable" class="rel-table-shell" :data-table-view="mode" :data-erd-details="String(detailsVisible && mode === 'full')">
+                    <div class="rel-table-handle" data-flow-handle-id="table-left" data-flow-handle-position="left" data-flow-handle-type="source" aria-hidden="true"></div>
+                    <div class="rel-table-handle" data-flow-handle-id="table-right" data-flow-handle-position="right" data-flow-handle-type="source" aria-hidden="true"></div>
+                    <div class="rel-table-handle" data-flow-handle-id="table-top" data-flow-handle-position="top" data-flow-handle-type="source" aria-hidden="true"></div>
+                    <div class="rel-table-handle" data-flow-handle-id="table-bottom" data-flow-handle-position="bottom" data-flow-handle-type="source" aria-hidden="true"></div>
+                    <template x-if="mode === 'compact'">
+                        <article class="rel-node rel-node-compact" :style="{ height: estimatedHeight + 'px' }">
+                            <header class="rel-node-head">
+                                <div class="rel-node-title"><span x-text="node.data.kind === 'associative' ? 'associative table' : 'table'"></span><strong x-text="node.data.name"></strong></div>
+                                <button type="button" class="rel-view-toggle nodrag" aria-label="Expand table" aria-expanded="false" @pointerdown.stop @click.stop="toggle()">＋</button>
+                            </header>
+                            <p class="rel-compact-counts"><span x-text="node.data.columns.length"></span> columns · <span x-text="node.data.foreignKeyCount"></span> foreign keys</p>
+                        </article>
+                    </template>
+                    <template x-if="mode === 'keys'">
+                        <article class="rel-node rel-node-keys">
+                            <header class="rel-node-head"><div class="rel-node-title"><span>table · keys only</span><strong x-text="node.data.name"></strong></div>
+                                <button type="button" class="rel-view-toggle nodrag" aria-label="Expand table" aria-expanded="false" @pointerdown.stop @click.stop="toggle()">＋</button></header>
+                            <div class="rel-columns"><template x-for="column in columns" :key="column.id">
+                                <div class="rel-key-row relative" :data-board-table="node.id" :data-board-column="column.id">
+                                    <div class="rel-col-handle rel-col-handle-left" x-flow-handle:source.left="'col-' + column.id + '-left'"></div>
+                                    <div class="rel-col-handle rel-col-handle-left" x-flow-handle:target.left="'col-' + column.id + '-left'"></div>
+                                    <div class="rel-col-handle rel-col-handle-right" x-flow-handle:source.right="'col-' + column.id + '-right'"></div>
+                                    <div class="rel-col-handle rel-col-handle-right" x-flow-handle:target.right="'col-' + column.id + '-right'"></div>
+                                    <span class="rel-key" x-text="column.key || 'UQ'"></span><span x-text="column.name"></span><small x-text="column.type"></small>
+                                </div>
+                            </template></div>
+                        </article>
+                    </template>
+                    <template x-if="detailsVisible && mode === 'full'">
                     <article class="rel-node">
                         <header class="rel-node-head">
                             <div class="rel-node-title nodrag">
@@ -224,6 +279,7 @@ x-data="{
                                     <strong x-text="node.data.name"></strong>
                                 @endif
                             </div>
+                            <button type="button" class="rel-view-toggle nodrag" aria-label="Collapse table" aria-expanded="true" @pointerdown.stop @click.stop="toggle()">−</button>
                             @if ($sourceDiagramId === null)
                                 <button type="button" class="rel-inline-action nodrag" aria-label="Remove table" @pointerdown.stop @click.stop="if (confirm('Remove the table, its columns and relationships?')) $wire.deleteSelection([node.id])">✕</button>
                             @endif
@@ -359,14 +415,15 @@ x-data="{
                         @endif
                     </article>
                     </template>
-                    <article x-show="!detailsVisible" class="rel-node rel-node-placeholder"
-                        :style="{ height: Math.max(80, node.dimensions?.height || 120) + 'px' }">
+                    <article x-show="!detailsVisible && mode === 'full'" class="rel-node rel-node-placeholder"
+                        :style="{ height: estimatedHeight + 'px' }">
                         <header class="rel-node-head"><strong x-text="node.data.name"></strong></header>
                         <p class="p-4 text-sm text-slate-400"><span x-text="node.data.columns.length"></span> columns · Zoom in to edit</p>
                     </article>
                     </div>
                 </x-slot:node>
 
+                <div x-data="erdRelationalCanvas" hidden aria-hidden="true"></div>
                 <x-erd::board-background-picker model="relational model" />
             </x-erd-flow>
         @else

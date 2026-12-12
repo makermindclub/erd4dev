@@ -9,6 +9,7 @@ try {
     await page.goto(process.argv[2], { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelectorAll('[data-flow-node-id]').length === 100
         && !document.querySelector('[data-erd-rendering="true"]'));
+    await page.getByRole('combobox', { name: 'Table View', exact: true }).selectOption('full');
     await page.waitForFunction(() => document.querySelectorAll('[data-erd-details="true"]').length > 0);
     const mounted = await page.locator('[data-erd-details="true"]').count();
     assert.ok(mounted < 100, 'offscreen tables must not mount their controls');

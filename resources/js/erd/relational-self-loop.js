@@ -1,6 +1,4 @@
-const LOOP_GAP = 44;
-const CORNER_RADIUS = 16;
-
+import { roundedPath } from './orthogonal-router.mjs';
 const outwardVector = (position) => ({
     top: { x: 0, y: -1 },
     right: { x: 1, y: 0 },
@@ -13,34 +11,6 @@ const midpoint = (from, to) => ({
     y: (from.y + to.y) / 2,
 });
 
-const roundedPolyline = (points) => {
-    let path = `M${points[0].x},${points[0].y}`;
-
-    for (let index = 1; index < points.length - 1; index += 1) {
-        const previous = points[index - 1];
-        const current = points[index];
-        const next = points[index + 1];
-        const previousDistance = Math.hypot(previous.x - current.x, previous.y - current.y);
-        const nextDistance = Math.hypot(next.x - current.x, next.y - current.y);
-        const radius = Math.min(CORNER_RADIUS, previousDistance / 2, nextDistance / 2);
-        const beforeCorner = {
-            x: current.x + ((previous.x - current.x) / previousDistance) * radius,
-            y: current.y + ((previous.y - current.y) / previousDistance) * radius,
-        };
-        const afterCorner = {
-            x: current.x + ((next.x - current.x) / nextDistance) * radius,
-            y: current.y + ((next.y - current.y) / nextDistance) * radius,
-        };
-
-        path += ` L${beforeCorner.x},${beforeCorner.y}`;
-        path += ` Q${current.x},${current.y} ${afterCorner.x},${afterCorner.y}`;
-    }
-
-    const end = points.at(-1);
-
-    return `${path} L${end.x},${end.y}`;
-};
-
 /**
  * Routes a recursive FK around the outside of its table using the supplied
  * endpoint coordinates, without storing absolute waypoints.
@@ -52,18 +22,19 @@ export function relationalSelfLoopPath({
     targetX,
     targetY,
     targetPosition,
+    loopGap = 54,
 }) {
     const source = { x: sourceX, y: sourceY };
     const target = { x: targetX, y: targetY };
     const sourceVector = outwardVector(sourcePosition);
     const targetVector = outwardVector(targetPosition);
     const sourceOutside = {
-        x: source.x + sourceVector.x * LOOP_GAP,
-        y: source.y + sourceVector.y * LOOP_GAP,
+        x: source.x + sourceVector.x * loopGap,
+        y: source.y + sourceVector.y * loopGap,
     };
     const targetOutside = {
-        x: target.x + targetVector.x * LOOP_GAP,
-        y: target.y + targetVector.y * LOOP_GAP,
+        x: target.x + targetVector.x * loopGap,
+        y: target.y + targetVector.y * loopGap,
     };
     const sameSide = sourcePosition === targetPosition;
     const corner = sourceVector.x !== 0
@@ -91,7 +62,8 @@ export function relationalSelfLoopPath({
         })();
 
     return {
-        path: roundedPolyline([source, ...outerPoints, target]),
+        points: [source, ...outerPoints, target],
+        path: roundedPath([source, ...outerPoints, target], 12),
         labelPosition,
         labelOffsetX: Math.abs(target.x - source.x) / 2,
         labelOffsetY: Math.abs(target.y - source.y) / 2,

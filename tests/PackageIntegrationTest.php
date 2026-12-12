@@ -1012,4 +1012,40 @@ class PackageIntegrationTest extends TestCase
         $this->assertArrayNotHasKey('html', $board->effects);
     }
 
+    public function test_visual_preferences_are_separate_and_arrange_preserves_structure_and_sql(): void
+    {
+        $data = json_decode(file_get_contents(__DIR__.'/Fixtures/relational-model.json'), true);
+        $diagram = Diagram::create(['name' => 'Views', 'type' => Diagram::TYPE_RELATIONAL, 'data' => $data]);
+        $board = Livewire::test(RelationalBoard::class, ['diagram' => $diagram]);
+        $originalTables = $board->get('tables');
+        $originalKeys = $board->get('foreignKeys');
+        $generator = new \Makermind\Erd4dev\Services\RelationalSqlGenerator;
+        $sql = $generator->generate(['dialect' => $board->get('dialect'), 'tables' => $originalTables, 'foreignKeys' => $originalKeys]);
+        $board->assertSet('tableView.defaultMode', 'compact');
+        foreach ($board->instance()->buildNodes() as $node) $this->assertSame('compact', $node['data']['viewMode']);
+        $id = $originalTables[0]['id'];
+        $board->call('setTableView', $id, 'full')->assertSet('tableView.overrides.'.$id, 'full');
+        $this->assertArrayNotHasKey('html', $board->effects);
+        $board->call('setGlobalView', 'keys')->assertSet('tableView.overrides', []);
+        $board->call('setViewOption', 'groupParallelRelationships', true);
+        $this->assertSame($data['tables'], $diagram->fresh()->data['tables']);
+        $this->assertSame($data['foreignKeys'], $diagram->fresh()->data['foreignKeys']);
+        $board->call('organizeBoard');
+        $this->assertSame($originalKeys, $board->get('foreignKeys'));
+        $withoutPositions = fn ($tables) => array_map(function ($table) { unset($table['x'], $table['y']); return $table; }, $tables);
+        $this->assertSame($withoutPositions($originalTables), $withoutPositions($board->get('tables')));
+        $this->assertSame($sql, $generator->generate(['dialect' => $board->get('dialect'), 'tables' => $board->get('tables'), 'foreignKeys' => $board->get('foreignKeys')]));
+        Livewire::test(RelationalBoard::class, ['diagram' => $diagram->fresh()])->assertSet('tableView.defaultMode', 'keys')->assertSet('tableView.groupParallelRelationships', true);
+    }
+
+    public function test_performance_fixture_supports_500_tables_without_changing_import_limits(): void
+    {
+        $this->artisan('erd:seed-performance', ['--tables' => '500'])->assertSuccessful();
+        $data = Diagram::where('name', 'Performance: 500 tables')->firstOrFail()->data;
+        $this->assertCount(500, $data['tables']); $this->assertCount(499, $data['foreignKeys']);
+        $ids = array_column($data['tables'], 'id');
+        $this->assertCount(500, array_unique($ids));
+        foreach ($data['foreignKeys'] as $key) { $this->assertContains($key['fromTable'], $ids); $this->assertContains($key['toTable'], $ids); }
+    }
+
 }

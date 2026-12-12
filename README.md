@@ -297,3 +297,12 @@ ERD4Dev was developed by the following students of the Technical Program in Info
 - Cleber Raniele Firmino da Silva Júnior
 
 The project was developed under the coordination and supervision of Professor Giovane Montine Moreira Gurgel.
+
+
+## Relational table views and intelligent Arrange
+
+Relational diagrams open in **Compact View** by default. Use **Table View** to show keys or all columns, or expand a single table using its header control. Full View preserves the existing editors. View preferences are saved per diagram; SQL and structural JSON retain every column.
+
+Arrange organizes the relational graph using local hubs, structural pivot hints, disconnected components and measured table sizes. Connections use obstacle-aware orthogonal routes with distributed border ports; select or focus an arrow to inspect its FK columns. Optional column labels, compatible relationship grouping and semantic zoom are available in Table View.
+
+The relational editor uses arrows with textual cardinalities. The ER editor uses Crow’s Foot. See [implementation and local validation](docs/scalable-relational-visualization.md) for architecture, measurements and review boundaries.

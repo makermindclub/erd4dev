@@ -7,7 +7,7 @@ final class RelationalForeignKeyEdgeProjector
 {
     private const RECURSIVE_SIDES = ['right', 'left'];
 
-    public function build(array $tables, array $foreignKeys, int $tableWidth): array
+    public function build(array $tables, array $foreignKeys, int $tableWidth, ?array $view = null): array
     {
         $recursiveSlots = [];
         $tablePositions = collect($tables)->mapWithKeys(fn (array $table) => [
@@ -37,10 +37,71 @@ final class RelationalForeignKeyEdgeProjector
                 $edge['id'] = $baseId.'-'.$suffix++;
             }
             $usedIds[$edge['id']] = true;
+            $edge = $this->decorate($edge, $foreignKey, $tables, $view);
             $edges[] = $edge;
         }
 
+        $constraints = [];
+        foreach ($edges as $edge) {
+            $name = $edge['data']['relationshipName'];
+            if ($name !== '') $constraints[$edge['source'].'|'.$edge['target'].'|'.$name][] = $edge['data']['description'];
+        }
+        foreach ($edges as &$edge) {
+            $name = $edge['data']['relationshipName'];
+            if ($name !== '') $edge['data']['description'] = implode("\n", $constraints[$edge['source'].'|'.$edge['target'].'|'.$name]);
+        }
+        unset($edge);
         return $edges;
+    }
+
+    private function decorate(array $edge, array $key, array $tables, ?array $view): array
+    {
+        $byId = array_column($tables, null, 'id');
+        $from = $byId[$key['fromTable']] ?? [];
+        $to = $byId[$key['toTable']] ?? [];
+        $fromId = $this->columnIdForForeignKey($tables, $key, 'from');
+        $toId = $this->columnIdForForeignKey($tables, $key, 'to');
+        $column = collect($from['columns'] ?? [])->first(fn ($c) => ($c['id'] ?? null) === $fromId);
+        $nullable = (bool) ($column['nullable'] ?? false);
+        $one = in_array(explode(':', $key['cardinality'] ?? 'N:1')[0], ['1', '0..1'], true);
+        $allowed = ['cf-one-one', 'cf-zero-one', 'cf-one-many', 'cf-zero-many'];
+        $sourceCard = in_array($key['sourceCard'] ?? '', $allowed, true) ? $key['sourceCard'] : ($one ? 'cf-zero-one' : 'cf-zero-many');
+        $targetCard = in_array($key['targetCard'] ?? '', $allowed, true) ? $key['targetCard'] : ($nullable ? 'cf-zero-one' : 'cf-one-one');
+        $edge['markerEnd'] = 'arrowclosed';
+        $name = trim((string) ($key['relationshipName'] ?? ''));
+        if ($name !== '' && !str_starts_with($edge['label'], $name.' · ')) $edge['label'] = $name.' · '.$edge['label'];
+        $edge['data'] = [
+            'cardinalityLabel' => $edge['label'], 'sourceCard' => $sourceCard, 'targetCard' => $targetCard,
+            'foreignKeyId' => $key['id'], 'fromTable' => $key['fromTable'], 'toTable' => $key['toTable'],
+            'fromColumnId' => $fromId, 'toColumnId' => $toId,
+            'fromColumn' => $key['fromColumn'], 'toColumn' => $key['toColumn'],
+            'relationshipName' => $key['relationshipName'] ?? '',
+            'cardinality' => $key['cardinality'] ?? 'N:1', 'optional' => $targetCard === 'cf-zero-one',
+            'description' => ($key['relationshipName'] ?? $key['id']).': '.($from['name'] ?? $key['fromTable']).'.'.$key['fromColumn']
+                .' → '.($to['name'] ?? $key['toTable']).'.'.$key['toColumn']
+                .' · '.(in_array($key['toColumn'], $to['primaryKey'] ?? [], true) ? 'PK' : 'UNIQUE')
+                .' · '.($key['cardinality'] ?? 'N:1').' · '.($nullable ? 'optional reference' : 'required reference'),
+        ];
+        if ($view !== null) {
+            if (!empty($view['showColumnNamesOnEdges'])) $edge['label'] .= ' · '.$key['fromColumn'].' → '.$key['toColumn'];
+            foreach (['source' => [$from, $fromId], 'target' => [$to, $toId]] as $end => [$table, $columnId]) {
+                $mode = RelationalViewState::mode($view, $table['id'] ?? '');
+                $visible = array_column(RelationalTableNodeProjector::visibleColumns($table, $mode), 'id');
+                $handle = $edge[$end.'Handle'] ?? 'table-right';
+                $side = substr($handle, strrpos($handle, '-') + 1);
+                $edge[$end.'Handle'] = $columnId !== null && in_array($columnId, $visible, true)
+                    ? 'col-'.$columnId.'-'.$side : 'table-'.$side;
+            }
+            // Compact endpoints can use vertical borders. Column endpoints retain
+            // row handles; the browser refines side costs using measured obstacles.
+            if ($key['fromTable'] !== $key['toTable'] && str_starts_with($edge['sourceHandle'], 'table-')
+                && str_starts_with($edge['targetHandle'], 'table-') && abs(($to['x'] ?? 0) - ($from['x'] ?? 0)) < 380) {
+                $down = ($to['y'] ?? 0) > ($from['y'] ?? 0);
+                $edge['sourceHandle'] = 'table-'.($down ? 'bottom' : 'top');
+                $edge['targetHandle'] = 'table-'.($down ? 'top' : 'bottom');
+            }
+        }
+        return $edge;
     }
 
     private function edgeFor(

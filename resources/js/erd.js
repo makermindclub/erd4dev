@@ -6,6 +6,8 @@ import './erd/relationship-editor';
 import './erd/node-measurement';
 import './erd/render-batches.mjs';
 import './erd/table-details.mjs';
+import './erd/table-view.mjs';
+import './erd/relational-inspection.mjs';
 import './erd/export-image';
 import './erd/relationship-guide.mjs';
 import { relationalSelfLoopPath } from './erd/relational-self-loop';

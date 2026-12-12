@@ -111,3 +111,13 @@ test('Alpine adapter exposes progress, completes, and reveals later additions', 
         }
     }
 });
+
+test('large relational boards mount viewport shells while retaining the complete model', async () => {
+    const { visibleTableNodes } = await import('../../resources/js/erd/render-batches.mjs');
+    const nodes=Array.from({length:500},(_,i)=>({id:String(i),position:{x:i*500,y:0},dimensions:{width:380,height:96},data:{viewMode:'compact'}}));
+    const visible=visibleTableNodes(nodes,{x:0,y:0,zoom:1},{width:1000,height:800});
+    assert.ok(visible.length<10);assert.equal(nodes.length,500);
+    const next=visibleTableNodes(nodes,{x:-20000,y:0,zoom:1},{width:1000,height:800});
+    assert.ok(next.some(n=>n.id==='40'));assert.ok(!next.some(n=>n.id==='0'));
+    assert.equal(visibleTableNodes(nodes.slice(0,100),{x:0,y:0,zoom:1},{width:1000,height:800}).length,100);
+});

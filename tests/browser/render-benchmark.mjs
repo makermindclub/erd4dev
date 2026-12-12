@@ -32,7 +32,7 @@ try {
     const expected = process.argv[3] === 'auto'
         ? await page.evaluate(() => window.Alpine.$data(document.querySelector('.flow-container')).nodes.length)
         : Number(process.argv[3] || 100);
-    await page.waitForFunction(count => document.querySelectorAll('[data-flow-node-id]').length === count,
+    await page.waitForFunction(count => count >= 250 ? !!document.querySelector('[data-flow-node-id]') && !document.querySelector('[data-erd-rendering=\"true\"]') : document.querySelectorAll('[data-flow-node-id]').length === count,
         expected, { timeout: 120000 });
     await page.waitForFunction(() => !document.querySelector('[data-erd-rendering="true"]'), null, { timeout: 120000 });
     const readyMs = Date.now() - started;
@@ -107,7 +107,8 @@ try {
             brokenPaths: [...document.querySelectorAll('path[d]')].filter(el => /NaN|undefined/.test(el.getAttribute('d'))).length };
     });
     assert.equal(metrics.nodes, expected);
-    assert.equal(metrics.domNodes, expected);
+    if (expected >= 250) assert.ok(metrics.domNodes > 0 && metrics.domNodes <= expected);
+    else assert.equal(metrics.domNodes, expected);
     assert.equal(metrics.brokenPaths, 0);
     assert.deepEqual(errors, []);
     let imageMetrics;
@@ -178,7 +179,7 @@ try {
         });
         assert.equal(await page.evaluate(() => window.exportedTables), expected);
         await page.reload({ waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(count => document.querySelectorAll('[data-flow-node-id]').length === count,
+        await page.waitForFunction(count => count >= 250 ? !!document.querySelector('[data-flow-node-id]') && !document.querySelector('[data-erd-rendering=\"true\"]') : document.querySelectorAll('[data-flow-node-id]').length === count,
             expected, { timeout: 120000 });
         assert.deepEqual(errors, []);
     }

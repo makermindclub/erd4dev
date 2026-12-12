@@ -22,7 +22,8 @@ use Makermind\Erd4dev\Services\RelationalColumnUpdater;
 use Makermind\Erd4dev\Services\RelationalDiagramDriftAnalyzer;
 use Makermind\Erd4dev\Services\RelationalSqlGenerator;
 use Makermind\Erd4dev\Services\RelationalStructureEditor;
-use Makermind\Erd4dev\Support\BoardLayout;
+use Makermind\Erd4dev\Support\RelationalGraphLayout;
+use Makermind\Erd4dev\Support\RelationalViewState;
 use Makermind\Erd4dev\Support\DataTypeCatalog;
 use Makermind\Erd4dev\Support\RelationalForeignKeyEdgeProjector;
 use Makermind\Erd4dev\Support\RelationalTableNodeProjector;
@@ -36,11 +37,6 @@ class RelationalBoard extends Component
 
     #[Locked]
     public string $dialect = 'mysql';
-
-    /** Leave enough room to read names, types, and foreign keys. */
-    private const LAYOUT_COLUMN_GAP = 130;
-
-    private const LAYOUT_ROW_GAP = 40;
 
     #[Locked]
     public int $diagramId;
@@ -73,6 +69,9 @@ class RelationalBoard extends Component
      */
     #[Locked]
     public ?string $sourceFingerprint = null;
+
+    #[Locked]
+    public array $tableView = [];
 
     public bool $showSql = false;
 
@@ -494,42 +493,17 @@ class RelationalBoard extends Component
         $this->dispatch('relational-saved');
     }
 
-    public function organizeBoard(): void
+    public function organizeBoard(array $geometry = []): void
     {
-        $links = array_map(fn (array $foreignKey) => [
-            'source' => $foreignKey['fromTable'] ?? '',
-            'target' => $foreignKey['toTable'] ?? '',
-        ], $this->foreignKeys);
-        $positions = BoardLayout::centered(
-            $this->tables,
-            $links,
-            fn (array $table): int => RelationalTableNodeProjector::dimensions($table, $this->sourceDiagramId === null)['height'],
-            RelationalTableNodeProjector::WIDTH,
-            self::LAYOUT_COLUMN_GAP,
-            self::LAYOUT_ROW_GAP,
-        );
-        // A tree already has a unique path between tables. Clear corridors
-        // only when cycles could cause edges to cross other tables.
-        if (BoardLayout::hasUndirectedCycle($this->tables, $links)) {
-            $positions = BoardLayout::clearLinkCorridors(
-                $this->tables,
-                $links,
-                $positions,
-                fn (array $table): int => RelationalTableNodeProjector::dimensions($table, $this->sourceDiagramId === null)['height'],
-                RelationalTableNodeProjector::WIDTH,
-                self::LAYOUT_ROW_GAP,
-                36,
-            );
-        }
-        $positions = BoardLayout::alignTerminalNodes(
-            $this->tables,
-            $links,
-            $positions,
-            fn (array $table): int => RelationalTableNodeProjector::dimensions($table, $this->sourceDiagramId === null)['height'],
-            RelationalTableNodeProjector::WIDTH,
-            self::LAYOUT_COLUMN_GAP,
-            fn (array $table): bool => ($table['kind'] ?? '') === 'multivalued',
-        );
+        $positions = RelationalGraphLayout::positions($this->tables, $this->foreignKeys, function (array $table) use ($geometry): array {
+            $size = $geometry[$table['id']] ?? RelationalTableNodeProjector::dimensions(
+                $this->tableForView($table), $this->sourceDiagramId === null, RelationalViewState::mode($this->tableView, $table['id']));
+            if (!is_array($size) || !is_numeric($size['width'] ?? null) || !is_numeric($size['height'] ?? null)) {
+                $size = ['width' => 380, 'height' => 96];
+            }
+            return ['width' => max(100, min(2000, (float) ($size['width'] ?? 380))),
+                'height' => max(60, min(20000, (float) ($size['height'] ?? 96)))];
+        });
 
         foreach ($this->tables as &$table) {
             if (isset($positions[$table['id']])) {
@@ -565,23 +539,60 @@ class RelationalBoard extends Component
     {
         $hiddenIds = $this->hideLaravelTables ? $this->laravelTableIds : [];
 
-        return array_map(fn (array $table): array => RelationalTableNodeProjector::node($table, $this->sourceDiagramId === null)
+        return array_map(fn (array $table): array => RelationalTableNodeProjector::node($this->tableForView($table), $this->sourceDiagramId === null, RelationalViewState::mode($this->tableView, $table['id']))
             + ['hidden' => isset($hiddenIds[$table['id']])], $this->tables);
     }
 
     public function buildEdges(): array
     {
-        $edges = (new RelationalForeignKeyEdgeProjector)->build($this->tables, $this->foreignKeys, RelationalTableNodeProjector::WIDTH);
-        if ($this->sourceDiagramId === null) {
-            foreach ($edges as $index => &$edge) {
-                $name = $this->foreignKeys[$index]['relationshipName'] ?? '';
-                if ($name !== '' && ! str_starts_with($edge['label'], $name.' · ')) {
-                    $edge['label'] = $name.' · '.$edge['label'];
-                }
-            }
-        }
+        $edges = (new RelationalForeignKeyEdgeProjector)->build($this->tables, $this->foreignKeys, RelationalTableNodeProjector::WIDTH, $this->tableView);
 
         return $edges;
+    }
+
+    private function tableForView(array $table): array
+    {
+        $table['relationshipColumns'] = []; $table['foreignKeyCount'] = 0; $table['incidentCount'] = 0;
+        foreach ($this->foreignKeys as $key) {
+            if ($key['fromTable'] === $table['id']) $table['incidentCount']++;
+            if ($key['toTable'] === $table['id']) $table['incidentCount']++;
+            if ($key['fromTable'] === $table['id']) { $table['relationshipColumns'][] = $key['fromColumn']; $table['foreignKeyCount']++; }
+            if ($key['toTable'] === $table['id']) $table['relationshipColumns'][] = $key['toColumn'];
+        }
+        return $table;
+    }
+
+    #[Renderless]
+    public function setGlobalView(string $mode): void
+    {
+        abort_unless(in_array($mode, RelationalViewState::MODES, true), 422);
+        $this->tableView['defaultMode'] = $mode; $this->tableView['overrides'] = [];
+        $this->persistView();
+    }
+
+    #[Renderless]
+    public function setTableView(string $id, string $mode): void
+    {
+        abort_unless(in_array($mode, RelationalViewState::MODES, true) && in_array($id, array_column($this->tables, 'id'), true), 422);
+        $this->tableView['overrides'][$id] = $mode;
+        $this->persistView();
+    }
+
+    #[Renderless]
+    public function setViewOption(string $option, bool $enabled): void
+    {
+        abort_unless(in_array($option, ['groupParallelRelationships', 'showColumnNamesOnEdges', 'semanticZoom'], true), 422);
+        $this->tableView[$option] = $enabled;
+        $this->persistView();
+    }
+
+    private function persistView(): void
+    {
+        $diagram = Diagram::query()->whereKey($this->diagramId)->where('type', Diagram::TYPE_RELATIONAL)
+            ->where('source_diagram_id', $this->sourceDiagramId)->firstOrFail();
+        $data = $diagram->data ?? [];
+        $data['visualization']['tableView'] = $this->tableView;
+        $diagram->update(['data' => $data]);
     }
 
     private function buildVisibleEdges(): array
@@ -658,6 +669,7 @@ class RelationalBoard extends Component
 
     private function fillFromData(array $data): void
     {
+        $this->tableView = RelationalViewState::normalize($data['visualization']['tableView'] ?? []);
         $this->tables = array_values($data['tables'] ?? []);
         $this->foreignKeys = array_values($data['foreignKeys'] ?? []);
         $this->warnings = array_values($data['warnings'] ?? []);
@@ -675,7 +687,7 @@ class RelationalBoard extends Component
             ->where('source_diagram_id', $this->sourceDiagramId)
             ->firstOrFail();
 
-        if ($this->sourceDiagramId === null) {
+        if ($markCustomized && $this->sourceDiagramId === null) {
             $editor = new RelationalStructureEditor($this->tables, $this->foreignKeys);
             $editor->refreshCardinalities();
             $this->tables = $editor->tables;
