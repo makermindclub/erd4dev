@@ -1,5 +1,4 @@
-// Model-space pixels. Crow's Foot extends 38px behind its anchor; the
-// 48px stub leaves room for its stroke and the first rounded corner.
+// Model-space pixels; keep arrowheads and rounded corners clear of table borders.
 export const TERMINAL_CLEARANCE = 48;
 export const NORMALS = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
 export function offsetEndpoint(point, amount) {
@@ -19,7 +18,7 @@ function simplify(points) {
         || !((clean[i - 1].x === p.x && p.x === clean[i + 1].x) || (clean[i - 1].y === p.y && p.y === clean[i + 1].y)));
 }
 export function roundedPath(points, radius = 12) {
-    const clean = points.filter((p, i) => !i || !same(p, points[i - 1]));
+    const clean = simplify(points);
     let path = `M${clean[0].x},${clean[0].y}`;
     for (let i = 1; i < clean.length - 1; i++) {
         const a = clean[i - 1], b = clean[i], c = clean[i + 1];
@@ -103,6 +102,15 @@ export function routeOrthogonal(e, obstacles = [], lane = 0) {
         [start, { x: start.x, y: middleY }, { x: end.x, y: middleY }, end],
         [start, { x: end.x, y: start.y }, end], [start, { x: start.x, y: end.y }, end],
     ];
+    if (e.sourcePosition === e.targetPosition) {
+        if (['left', 'right'].includes(e.sourcePosition)) {
+            const x = e.sourcePosition === 'left' ? Math.min(start.x, end.x) - lane * 16 : Math.max(start.x, end.x) + lane * 16;
+            candidates.unshift([start, { x, y: start.y }, { x, y: end.y }, end]);
+        } else {
+            const y = e.sourcePosition === 'top' ? Math.min(start.y, end.y) - lane * 16 : Math.max(start.y, end.y) + lane * 16;
+            candidates.unshift([start, { x: start.x, y }, { x: end.x, y }, end]);
+        }
+    }
     // Prevent the first/last corridor from immediately reversing into a table.
     const valid = points => {
         const p = simplify(points);

@@ -39,3 +39,10 @@ test('coincident handles and bounded fallback always produce finite paths', () =
     assert.ok(!/NaN|Infinity/.test(result.path));
     assert.ok(result.path.startsWith('M'));
 });
+
+test('same-side stacked tables use one clean outside corridor without tiny marker-offset jogs', () => {
+    const e={sourceX:380,sourceY:480,sourcePosition:'right',targetX:386,targetY:90,targetPosition:'right'};
+    const result=routeOrthogonal(e);
+    assert.equal((result.path.match(/ Q/g)??[]).length,2,'only the two corridor corners should be rounded');
+    assert.ok(!result.path.includes('NaN'));
+});

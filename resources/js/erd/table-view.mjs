@@ -60,12 +60,18 @@ if (typeof document !== 'undefined') document.addEventListener('alpine:init', ()
                 const article = this.$el.querySelector('article:not([style*="display: none"])');
                 if (!article) return;
                 const mode = this.mode;
+                const modeChanged = this.node.data.effectiveMode !== mode;
                 this.node.data.effectiveMode = mode;
                 const dimensions = { width: article.offsetWidth || 380, height: article.offsetHeight || this.estimatedHeight };
-                if (dimensions.width !== this.node.dimensions?.width || dimensions.height !== this.node.dimensions?.height) {
+                const columnOffsets = Object.fromEntries([...(article.querySelectorAll?.('[data-board-column]') ?? [])]
+                    .map(row => [row.dataset.boardColumn, row.offsetTop + row.offsetHeight / 2]));
+                const offsetsChanged = JSON.stringify(columnOffsets) !== JSON.stringify(this.node._erdColumnGeometry?.mode === mode ? this.node._erdColumnGeometry.offsets : {});
+                if (offsetsChanged || this.node._erdColumnGeometry?.mode !== mode) this.node._erdColumnGeometry = { mode, offsets: columnOffsets };
+                const resized = dimensions.width !== this.node.dimensions?.width || dimensions.height !== this.node.dimensions?.height;
+                if (resized) {
                     this.node.dimensions = dimensions;
                 }
-                this.$dispatch('erd-node-resized', { nodeId: this.node.id, dimensions });
+                if (resized || modeChanged || offsetsChanged) this.$dispatch('erd-node-resized', { nodeId: this.node.id, dimensions });
             });
         },
         destroy() {

@@ -20,7 +20,7 @@ The Arrange strategy is relational only; `BoardLayout` remains available unchang
 
 The router uses candidate Manhattan paths followed by bounded A* over obstacle-border coordinates. Search considers at most 32 nearby obstacle coordinate sets and 2,500 states; collision checks still use all obstacles. A finite fallback preserves the relationship when endpoints are blocked or the search budget expires. Routing avoids endpoint rectangles as well as unrelated tables. The minimum Arrange corridor is 144px plus incident traffic; terminal stubs reserve 48px, corners are clamped to adjacent segment lengths, and table ports spread over each border with congestion penalties. These constraints cover the reported crowded connection example.
 
-Runtime connections and their cleanup belong to the canvas inside `wire:ignore`. Geometry is stored on the registered WireFlow instance, so a parent Livewire render cannot discard it. Resize, drag, view changes and affected obstacle paths enqueue bounded batches. No global Arrange runs while dragging or changing zoom.
+Runtime connections and their cleanup belong to the canvas inside `wire:ignore`. Geometry is stored on the registered WireFlow instance, so a parent Livewire render cannot discard it. Native edge-type callbacks and the canvas fast redraw use the same cached, model-space routing plan. The relational canvas overrides WireFlow's fast redraw entry point because that entry point ignores configured custom edge types; cleanup restores it. A MutationObserver observes mounting only, never path `d` changes. Pan and zoom do not change connection sides. Measured column offsets survive server data patches on the live node. No global Arrange runs while dragging or changing zoom.
 
 For very large relational boards (250+ nodes), only viewport shells are mounted. The complete model and minimap remain intact. Image export uses model geometry and can include unmounted tables; PNG/JPG preserve the chosen modes, paths, arrows and labels. This optimization does not alter small-board or ER mounting behavior.
 
@@ -45,7 +45,7 @@ Browser URLs are local disposable fixtures; IDs vary between installations. Impo
 Results:
 
 - PHP: 63 tests, 152,468 assertions.
-- JavaScript: 42 tests; the new pure router/view modules have over 80% measured line coverage. PHP coverage instrumentation is not installed on this host.
+- JavaScript: 46 tests; the new pure router/view modules have over 80% measured line coverage. PHP coverage instrumentation is not installed on this host.
 - All 16 source/target handle combinations produce finite orthogonal paths and explicit terminal segments.
 - The reported crowded-port case has a dedicated geometric regression test.
 - Mixed modes, deterministic Arrange, keyboard inspection, persisted preferences, semantic overrides and grouping passed in Chromium through Compose.
@@ -62,3 +62,14 @@ Raw measurements are saved beside this document. Timings are single local sample
 Heuristic communities and pivots are visual classifications, not new model constraints. A* has an explicit fallback; dense or already overlapping manually placed tables can still force imperfect paths. Image export covers the existing PNG/JPG formats. Arrange is persisted as before; it does not introduce a server-side undo history.
 
 The branch is local and has not been merged or pushed to `develop`. User review of the local Compose environment remains the integration gate.
+
+
+## Visual stability correction
+
+The five-table screenshot scenario exposed two competing path writers and native labels being repositioned at the path midpoint on each camera update. Both paths now use one routing plan, and relational captions use a dedicated label layer. Native midpoint labels are hidden in this editor. The conceptual editor keeps its existing renderer.
+
+Parallel references share a consistent corridor. Stacked references prefer a border that is free of connections to neighboring tables. Hidden group members no longer consume visible ports. Same-side routes simplify collinear points before rounding, removing tiny marker-offset jogs. References arriving at the same visible key row get small, bounded offsets.
+
+Group and self-reference captions are compact (`N:1 ×2`); full names and individual references remain available through hover/focus inspection. Optional names on individual edges fall back to cardinality when necessary to avoid covering tables. Caption placement checks table and other caption bounds. Self-loop labels stay outside the loop. Export uses the same dedicated caption layer.
+
+`tests/browser/relational-stability-check.mjs` reproduces Keys Only with grouping and column names enabled. It instruments every SVG path write across repeated pan, zoom and fast redraw, asserts zero replacement paths, checks model-space caption stability, and checks that no caption overlaps a table. Results are in `relational-stability-check.json`.

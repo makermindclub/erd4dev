@@ -99,3 +99,49 @@ test('compact ports spread markers over the border and preserve clear Arrange co
         }
     } finally { if(previousCss===undefined)delete globalThis.CSS;else globalThis.CSS=previousCss; }
 });
+
+test('labels show cardinality once and summarize grouped columns without generated FK names', async () => {
+    const { relationalEdgeLabel }=await import('../../resources/js/erd/relational-connections.js');
+    const a={id:'r2',data:{cardinality:'N:1',cardinalityLabel:'r2 · updated_by · N:1',fromColumn:'updated_by',toColumn:'id'}};
+    const b={id:'r3',data:{...a.data,fromColumn:'approved_by'}};
+    assert.equal(relationalEdgeLabel(a,[a,b],{groupParallelRelationships:true,showColumnNamesOnEdges:true}),'N:1 ×2');
+    assert.equal(relationalEdgeLabel(a,[a],{}),'N:1');
+    assert.equal(relationalEdgeLabel({...a,source:'a',target:'a'},[a],{showColumnNamesOnEdges:true}),'N:1');
+});
+
+test('native renderer and fast redraw share exactly the same relational path', async () => {
+    const { installRelationalPathRenderer }=await import('../../resources/js/erd/relational-connections.js');
+    const previousCss=globalThis.CSS;globalThis.CSS={escape:v=>v};
+    try {
+        let nativeCalls=0;
+        const edge={id:'e',source:'a',target:'b',type:'smoothstep',markerEnd:'arrowclosed',data:{fromColumnId:'fk',toColumnId:'pk',cardinality:'N:1'}};
+        const nodes=[{id:'a',position:{x:0,y:0}},{id:'b',position:{x:560,y:240}}].map(n=>({...n,dimensions:{width:380,height:96},data:{viewMode:'compact',columns:[]}}));
+        const path={d:'',getAttribute(name){return name==='d'?this.d:null;},setAttribute(name,value){if(name==='d')this.d=value;},parentElement:{querySelector:()=>null}};
+        const original=()=>{nativeCalls++;};
+        const flow={nodes,edges:[edge],viewport:{x:0,y:0,zoom:1},_config:{edgeTypes:{}},_refreshEdgePaths:original,getEdge:()=>edge,getEdgePathElement:()=>path};
+        const container={getBoundingClientRect:()=>({left:0,top:0}),querySelector:()=>null};
+        const stop=installRelationalPathRenderer(container,flow);
+        const route=flow._config.edgeTypes.smoothstep({},edge);
+        flow._refreshEdgePaths(new Set(['a']));
+        assert.equal(path.d,route.path);assert.equal(nativeCalls,0);
+        flow.viewport={x:120,y:60,zoom:.7};
+        flow._refreshEdgePaths(new Set(['a']));assert.equal(path.d,route.path);
+        stop();assert.equal(flow._refreshEdgePaths,original);
+    }finally{if(previousCss===undefined)delete globalThis.CSS;else globalThis.CSS=previousCss;}
+});
+
+test('a stacked reference reserves the opposite border from neighboring table connections', () => {
+    const previousCss=globalThis.CSS;globalThis.CSS={escape:v=>v};
+    try {
+        const nodes=[{id:'orders',position:{x:0,y:300}},{id:'items',position:{x:560,y:0}},{id:'join',position:{x:560,y:300}}]
+            .map(n=>({...n,dimensions:{width:380,height:160},data:{viewMode:'keys',columns:[{id:'id',name:'id',key:'PK'},{id:'fk',name:'fk',key:'FK'}]}}));
+        const edges=[{id:'order-ref',source:'join',target:'orders'},{id:'item-ref',source:'join',target:'items'}]
+            .map(e=>({...e,type:'smoothstep',markerEnd:'arrowclosed',data:{fromColumnId:'fk',toColumnId:'id',cardinality:'N:1'}}));
+        const container={querySelector:()=>null};
+        const flow={nodes,edges,viewport:{x:0,y:0,zoom:1},getEdgePathElement:()=>null};
+        refreshRelationalConnections(container,flow);
+        const points=flow._erdRoutes.get('item-ref').points;
+        assert.equal(points[0].x,940,'the left border remains available for the orders reference');
+        assert.equal(points.at(-1).x,946);
+    }finally{if(previousCss===undefined)delete globalThis.CSS;else globalThis.CSS=previousCss;}
+});

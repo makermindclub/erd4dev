@@ -71,7 +71,9 @@ final class RelationalForeignKeyEdgeProjector
         $name = trim((string) ($key['relationshipName'] ?? ''));
         if ($name !== '' && !str_starts_with($edge['label'], $name.' · ')) $edge['label'] = $name.' · '.$edge['label'];
         $edge['data'] = [
-            'cardinalityLabel' => $edge['label'], 'sourceCard' => $sourceCard, 'targetCard' => $targetCard,
+            'cardinalityLabel' => $key['cardinality'] ?? 'N:1',
+            'displayCardinality' => ($from['x'] ?? 0) > ($to['x'] ?? 0) && $key['fromTable'] !== $key['toTable']
+                ? implode(':', array_reverse(explode(':', $key['cardinality'] ?? 'N:1'))) : ($key['cardinality'] ?? 'N:1'), 'sourceCard' => $sourceCard, 'targetCard' => $targetCard,
             'foreignKeyId' => $key['id'], 'fromTable' => $key['fromTable'], 'toTable' => $key['toTable'],
             'fromColumnId' => $fromId, 'toColumnId' => $toId,
             'fromColumn' => $key['fromColumn'], 'toColumn' => $key['toColumn'],
@@ -83,6 +85,7 @@ final class RelationalForeignKeyEdgeProjector
                 .' · '.($key['cardinality'] ?? 'N:1').' · '.($nullable ? 'optional reference' : 'required reference'),
         ];
         if ($view !== null) {
+            $edge['label'] = $edge['data']['displayCardinality'];
             if (!empty($view['showColumnNamesOnEdges'])) $edge['label'] .= ' · '.$key['fromColumn'].' → '.$key['toColumn'];
             foreach (['source' => [$from, $fromId], 'target' => [$to, $toId]] as $end => [$table, $columnId]) {
                 $mode = RelationalViewState::mode($view, $table['id'] ?? '');

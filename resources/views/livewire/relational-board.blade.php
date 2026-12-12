@@ -233,8 +233,11 @@ x-data="{
                     'elementsSelectable' => true,
                     'cullingAutoThreshold' => 40,
                     'cullingBuffer' => 120,
+                    'edgeLod' => false,
                     'edgeTypes' => [
-                        'relational-self-loop' => \ArtisanFlow\WireFlow\View\Components\WireFlow::js('window.relationalSelfLoopPath'),
+                        'smoothstep' => \ArtisanFlow\WireFlow\View\Components\WireFlow::js('window.relationalEdgePath'),
+                        'relational-self-loop' => \ArtisanFlow\WireFlow\View\Components\WireFlow::js('window.relationalEdgePath'),
+                        'floating' => \ArtisanFlow\WireFlow\View\Components\WireFlow::js('window.relationalEdgePath'),
                     ],
                 ]"
                 @node-drag-end="onNodeDragEnd" style="width: 100%; height: 100%;">

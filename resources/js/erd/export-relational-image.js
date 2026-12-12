@@ -6,7 +6,12 @@ export function rasterizeRelationalImage(container, nodes, edgePaths, viewport, 
         width: node.dimensions?.width || 380, height: node.dimensions?.height || 96 }));
     const paths = [...edgePaths.values()].filter(path => path?.getAttribute('d')
         && path.closest('svg')?.style.display !== 'none' && path.closest('svg')?.style.visibility !== 'hidden');
-    const boxes = [...positions, ...paths.map(path => path.getBBox())];
+    const labelBoxes = [...container.querySelectorAll('.erd-relational-label')].map(label => ({
+        x: Number.parseFloat(label.style.left) - label.offsetWidth / 2,
+        y: Number.parseFloat(label.style.top) - label.offsetHeight / 2,
+        width: label.offsetWidth, height: label.offsetHeight,
+    }));
+    const boxes = [...positions, ...paths.map(path => path.getBBox()), ...labelBoxes];
     const padding = 44;
     const left = Math.min(...boxes.map(box => box.x)) - padding;
     const top = Math.min(...boxes.map(box => box.y)) - padding;
@@ -91,7 +96,7 @@ export function rasterizeRelationalImage(container, nodes, edgePaths, viewport, 
     }
     ctx.font = '12px sans-serif';
     ctx.textAlign = 'center';
-    for (const label of container.querySelectorAll('.flow-edge-label')) {
+    for (const label of container.querySelectorAll('.erd-relational-label')) {
         const x = Number.parseFloat(label.style.left);
         const y = Number.parseFloat(label.style.top);
         if (label.style.visibility === 'hidden') continue;

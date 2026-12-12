@@ -11,7 +11,7 @@ import './erd/relational-inspection.mjs';
 import './erd/export-image';
 import './erd/relationship-guide.mjs';
 import { relationalSelfLoopPath } from './erd/relational-self-loop';
-import { installRelationalConnections } from './erd/relational-connections';
+import { installRelationalConnections, relationalEdgePath } from './erd/relational-connections';
 import { installBoardShortcuts } from './erd/keyboard-shortcuts';
 import { copyBoardText } from './erd/clipboard';
 
@@ -21,6 +21,7 @@ document.addEventListener('alpine:init', () => {
 
 window.relationalSelfLoopPath = relationalSelfLoopPath;
 window.installRelationalConnections = installRelationalConnections;
+window.relationalEdgePath = relationalEdgePath;
 window.copyBoardText = copyBoardText;
 window.installBoardShortcuts = installBoardShortcuts;
 

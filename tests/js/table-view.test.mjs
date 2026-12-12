@@ -63,6 +63,7 @@ test('Alpine table adapter reacts to modes, measures actual dimensions and clean
         assert.equal(table.mode,'compact');assert.equal(table.estimatedHeight,96);assert.equal(table.columns.length,0);
         table.init();assert.equal(table.detailsVisible,true);raf();
         assert.equal(table.node.dimensions.height,122);assert.equal(events[0][0],'erd-node-resized');
+        const measuredEvents=events.length;table.measure();raf();assert.equal(events.length,measuredEvents,'unchanged measurements must not enqueue redraws');
         table.toggle();assert.equal(table.mode,'full');assert.equal(table.columns.length,1);
         watched.mode('full');assert.equal(table.lastMode,'full');raf();
         table.toggle();assert.equal(table.mode,'compact');
