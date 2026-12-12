@@ -52,6 +52,18 @@ x-data="{
         @endif
     </div>
 
+    @if ($warnings !== [])
+        <details class="rel-import-notes">
+            <summary>Import notes ({{ count($warnings) }}) — review omitted structures</summary>
+            <p>These notes describe the imported snapshot. Your source database has not been changed.</p>
+            <ul>
+                @foreach ($warnings as $index => $warning)
+                    <li wire:key="import-note-{{ $index }}">{{ $warning }}</li>
+                @endforeach
+            </ul>
+        </details>
+    @endif
+
     @if ($isOutdated)
         {{-- The ER source changed after generation. Show drift and reuse the existing regeneration action and confirmation. --}}
         <aside class="rel-drift" role="status" aria-live="polite">

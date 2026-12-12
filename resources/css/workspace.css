@@ -305,3 +305,12 @@ html .erd-workspace.relational-board .flow-edge-label[role="button"]:not(.flow-e
     font: 14px system-ui, sans-serif;
     pointer-events: none;
 }
+
+/* Keep import limitations visible and bounded above the canvas. */
+.erd-workspace .rel-import-notes { flex-shrink: 0; padding: 10px 24px; border-bottom: 1px solid var(--workspace-line); background: var(--workspace-panel); color: var(--workspace-muted); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.erd-workspace .rel-import-notes summary { color: var(--workspace-accent); cursor: pointer; font-weight: 600; }
+.erd-workspace .rel-import-notes summary:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 2px; }
+.erd-workspace .rel-import-notes p { margin-top: 8px; }
+.erd-workspace .rel-import-notes ul { max-height: min(160px, 25vh); overflow-y: auto; padding-left: 20px; margin-top: 8px; }
+.erd-workspace .rel-import-notes li { list-style: disc; margin-block: 4px; }
+@media (max-width: 640px) { .erd-workspace .rel-import-notes { padding-inline: 14px; } }

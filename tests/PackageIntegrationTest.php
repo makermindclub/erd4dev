@@ -145,6 +145,148 @@ class PackageIntegrationTest extends TestCase
         $this->assertSame(0, Diagram::count());
     }
 
+    public function test_mysql_snapshot_is_scoped_and_omits_only_unrepresentable_foreign_keys(): void
+    {
+        $definitions = [
+            'integracoes_ifood' => ['columns' => ['id', 'empresa_id'], 'indexes' => [['name' => 'empresa_idx', 'columns' => ['empresa_id'], 'primary' => false, 'unique' => false]]],
+            'ifood_merchant' => ['columns' => ['id', 'empresa_id'], 'foreign' => [['columns' => ['empresa_id'], 'foreign_table' => 'integracoes_ifood', 'foreign_columns' => ['empresa_id']]]],
+            'entregadors_conquistas' => ['columns' => ['id', 'conquista_id'], 'foreign' => [['columns' => ['conquista_id'], 'foreign_table' => 'conquistas', 'foreign_columns' => ['id']]]],
+            'entregadors_stickers' => ['columns' => ['id', 'sticker_id'], 'foreign' => [['columns' => ['sticker_id'], 'foreign_table' => 'stickers', 'foreign_columns' => ['id']]]],
+            'parents' => ['columns' => ['id']],
+            'children' => ['columns' => ['id', 'parent_id'], 'foreign' => [['columns' => ['parent_id'], 'foreign_table' => 'parents', 'foreign_columns' => ['id']]]],
+        ];
+        for ($i = 1; $i <= 185; $i++) {
+            $definitions['table_'.$i] = ['columns' => ['id', 'parent_id']];
+            if ($i <= 75) {
+                $definitions['table_'.$i]['foreign'] = [['columns' => ['parent_id'], 'foreign_table' => 'parents', 'foreign_columns' => ['id']]];
+            }
+        }
+        $data = (new DatabaseDiagramImporter)->importConnection($this->mysqlMetadataConnection($definitions), 'bee_entregame');
+        $this->assertCount(191, $data['tables']);
+        $this->assertCount(76, $data['foreignKeys']);
+        $omitted = array_values(array_filter($data['warnings'], fn ($warning) => str_starts_with($warning, 'Omitted foreign key ')));
+        $this->assertCount(3, $omitted);
+        $notes = implode("\n", $omitted);
+        $this->assertStringContainsString('entregadors_conquistas(conquista_id)', $notes);
+        $this->assertStringContainsString('entregadors_stickers(sticker_id)', $notes);
+        $this->assertStringContainsString('ifood_merchant(empresa_id)', $notes);
+        $this->assertStringContainsString('complete PRIMARY or UNIQUE key', $notes);
+        $merchant = collect($data['tables'])->firstWhere('name', 'ifood_merchant');
+        $this->assertNull(collect($merchant['columns'])->firstWhere('name', 'empresa_id')['references']);
+        $this->assertSame([], collect($data['tables'])->firstWhere('name', 'integracoes_ifood')['uniqueKeys']);
+        $diagram = Diagram::create(['name' => 'Metadata regression', 'type' => Diagram::TYPE_RELATIONAL, 'data' => $data]);
+        $this->assertSame($data, $diagram->fresh()->data);
+        Gate::define('erd.access', fn ($user = null) => true);
+        $this->get(route('erd.boards.relational', $diagram))->assertOk()->assertSee('Import notes')
+            ->assertSee('entregadors_conquistas(conquista_id)')->assertSee('ifood_merchant(empresa_id)');
+    }
+
+    public function test_mysql_foreign_key_never_falls_back_to_same_named_table_in_another_database(): void
+    {
+        $database = $this->mysqlMetadataConnection([
+            'parents' => ['columns' => ['id']],
+            'children' => ['columns' => ['id', 'parent_id'], 'foreign' => [['columns' => ['parent_id'], 'foreign_schema' => 'beetesting', 'foreign_table' => 'parents', 'foreign_columns' => ['id']]]],
+        ]);
+        $data = (new DatabaseDiagramImporter)->importConnection($database, 'bee_entregame');
+        $this->assertCount(2, $data['tables']);
+        $this->assertSame([], $data['foreignKeys']);
+        $this->assertStringContainsString('beetesting.parents', implode("\n", $data['warnings']));
+    }
+
+    public function test_mysql_snapshot_requires_a_complete_unique_target_and_preserves_valid_composite_keys(): void
+    {
+        $database = $this->mysqlMetadataConnection([
+            'parents' => ['columns' => ['id', 'tenant_id', 'code'], 'indexes' => [['name' => 'tenant_code', 'columns' => ['tenant_id', 'code'], 'primary' => false, 'unique' => true]]],
+            'complete' => ['columns' => ['id', 'tenant_id', 'code'], 'foreign' => [['columns' => ['tenant_id', 'code'], 'foreign_table' => 'parents', 'foreign_columns' => ['tenant_id', 'code']]]],
+            'partial' => ['columns' => ['id', 'tenant_id'], 'foreign' => [['columns' => ['tenant_id'], 'foreign_table' => 'parents', 'foreign_columns' => ['tenant_id']]]],
+            'missing_column' => ['columns' => ['id', 'parent_id'], 'foreign' => [['columns' => ['parent_id'], 'foreign_table' => 'parents', 'foreign_columns' => ['absent']]]],
+        ]);
+        $data = (new DatabaseDiagramImporter)->importConnection($database, 'bee_entregame');
+        $this->assertCount(2, $data['foreignKeys']);
+        $this->assertSame(['tenant_id', 'code'], array_column($data['foreignKeys'], 'toColumn'));
+        $this->assertCount(2, array_filter($data['warnings'], fn ($warning) => str_starts_with($warning, 'Omitted foreign key ')));
+    }
+
+    public function test_one_time_import_reports_schema_limits_separately_from_connection_errors(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        $definitions = [];
+        for ($i = 0; $i <= 250; $i++) {
+            $definitions['table_'.$i] = ['columns' => ['id']];
+        }
+        $connection = $this->mysqlMetadataConnection($definitions);
+        DB::partialMock()->shouldReceive('connectUsing')->once()->andReturn($connection);
+        $this->postJson('/erd/import/database', [
+            'action' => 'import', 'driver' => 'mysql', 'host' => 'db.example.com', 'username' => 'reader',
+            'password' => 'private-canary', 'database' => 'bee_entregame', 'tls' => 'disabled', 'name' => 'Too large',
+        ])->assertUnprocessable()->assertJsonPath('error', 'Schema import failed: Limit: 250 tables per import.')
+            ->assertDontSee('private-canary');
+        $this->assertSame(0, Diagram::count());
+    }
+
+    public function test_metadata_read_errors_do_not_expose_driver_messages_or_credentials(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        $connection = $this->mysqlMetadataConnection([], new \RuntimeException('DSN contains private-canary'));
+        DB::partialMock()->shouldReceive('connectUsing')->once()->andReturn($connection);
+        $this->postJson('/erd/import/database', [
+            'action' => 'import', 'driver' => 'mysql', 'host' => 'db.example.com', 'username' => 'reader',
+            'password' => 'private-canary', 'database' => 'bee_entregame', 'tls' => 'disabled', 'name' => 'Unavailable metadata',
+        ])->assertUnprocessable()
+            ->assertJsonPath('error', 'The connection succeeded, but schema metadata could not be read. Check metadata read permissions and supported database features.')
+            ->assertDontSee('private-canary');
+        $this->assertSame(0, Diagram::count());
+    }
+
+    public function test_project_storage_errors_do_not_report_a_successful_connection_as_failed(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        $connection = $this->mysqlMetadataConnection(['parents' => ['columns' => ['id']]]);
+        Schema::drop(config('erd.table'));
+        DB::partialMock()->shouldReceive('connectUsing')->once()->andReturn($connection);
+        $this->postJson('/erd/import/database', [
+            'action' => 'import', 'driver' => 'mysql', 'host' => 'db.example.com', 'username' => 'reader',
+            'password' => 'private-canary', 'database' => 'bee_entregame', 'tls' => 'disabled', 'name' => 'Unavailable storage',
+        ])->assertUnprocessable()
+            ->assertJsonPath('error', 'The schema was read, but the project could not be saved. Check diagram storage availability.')
+            ->assertDontSee('private-canary');
+    }
+
+    public function test_sql_file_import_still_rejects_non_unique_reference_targets(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('A foreign key must reference a complete PRIMARY or UNIQUE key.');
+        (new SqlDiagramImporter)->parse('CREATE TABLE parents (id INT PRIMARY KEY, code INT); CREATE TABLE children (id INT PRIMARY KEY, code INT REFERENCES parents(code));', 'mysql');
+    }
+
+    private function mysqlMetadataConnection(array $definitions, ?\Throwable $failure = null): \Illuminate\Database\Connection
+    {
+        $schema = $this->createMock(\Illuminate\Database\Schema\MySqlBuilder::class);
+        $tables = array_map(fn ($name) => ['name' => $name, 'schema' => 'bee_entregame', 'schema_qualified_name' => 'bee_entregame.'.$name], array_keys($definitions));
+        $listing = $schema->expects($this->once())->method('getTables')->with('bee_entregame');
+        if ($failure !== null) {
+            $listing->willThrowException($failure);
+        } else {
+            $listing->willReturn($tables);
+        }
+        $definition = fn ($qualified) => $definitions[substr($qualified, strlen('bee_entregame.'))];
+        $schema->method('getColumns')->willReturnCallback(fn ($table) => array_map(fn ($name) => ['name' => $name, 'type' => 'bigint', 'nullable' => false], $definition($table)['columns']));
+        $schema->method('getIndexes')->willReturnCallback(fn ($table) => [
+            ['name' => 'PRIMARY', 'columns' => ['id'], 'primary' => true, 'unique' => true], ...($definition($table)['indexes'] ?? []),
+        ]);
+        $schema->method('getForeignKeys')->willReturnCallback(fn ($table) => $definition($table)['foreign'] ?? []);
+        $connection = $this->createMock(\Illuminate\Database\Connection::class);
+        $connection->method('getDriverName')->willReturn('mysql');
+        $connection->method('getDatabaseName')->willReturn('bee_entregame');
+        $connection->method('getSchemaBuilder')->willReturn($schema);
+        $connection->method('getPdo')->willReturn(DB::connection('testing')->getPdo());
+
+        return $connection;
+    }
+
     public function test_access_is_denied_until_host_grants_permission(): void
     {
         $this->get('/erd')->assertForbidden();

@@ -72,6 +72,8 @@ Start with an ER model and generate a linked relational model, or import SQL/dat
 
 SQL is parsed as text and never executed. In Composer installations, database import uses the host Laravel default connection from `config/database.php`, including its existing `.env`, URL, TLS and credentials. No credentials form or connection selector is shown for this single connection. To expose additional configured connections, publish `erd-config` and set `import_connections` in `config/erd.php` to an explicit array of connection names. Only those names with a database or URL configured are offered; credentials are never sent to the browser. `package.json` builds frontend assets and does not configure database access. Database import reads schema metadata only. Supported Laravel native drivers (SQLite, MySQL/MariaDB, PostgreSQL and SQL Server). SQLite, PostgreSQL and MariaDB have been exercised against real databases. MySQL-specific differences and SQL Server still need validation.
 
+MySQL/MariaDB snapshots are restricted to the selected connection database before applying the 250-table limit. Database imports keep tables and columns when an FK cannot be represented: a missing/external table or column, a destination without a complete primary/unique key, or an overlapping reference is omitted with a specific warning. They never invent uniqueness or modify source records. Saved warnings appear under **Import notes** on the relational board. SQL file imports remain strict and reject incompatible references.
+
 Snapshots contain tables, columns, primary/unique keys and foreign keys. Data, defaults, checks, views, routines, ordinary indexes, collations and referential actions are outside the diagram representation. Unsupported structures are reported. Editing a snapshot changes only the saved diagram, never the source tables or records. Diagram records themselves use the host application's configured storage database.
 
 On imported boards, **New table** creates a table with an id primary key. Rename tables and columns, add/remove columns, and set PK/UNIQUE keys directly on the canvas. Column types, sizes, enums and nullability are editable in their rows. Enum values retain embedded commas, spaces, empty strings and zero values.
@@ -222,6 +224,8 @@ node tests/browser/connection-import-check.mjs http://localhost:8080
 ```
 
 Use `CHROME_BIN` for an existing Chromium binary. Optional `ERD_QA_COMPOSER_URL` also checks the package modal on a host with standalone mode disabled. For disposable database fixtures, set `ERD_QA_PG_HOST` and/or `ERD_QA_MYSQL_HOST`, `ERD_QA_PASSWORD`, and optionally `ERD_QA_CA` (a self-signed test CA PEM path). Fixtures must contain a `sample` database and a `customers` table. These tests create imported projects and expect test-only `postgres`/`root` accounts; never point them at a production workspace.
+
+For the multi-database regression, `python3 tests/Fixtures/mysql-import-regression.py` prints SQL for a **disposable MySQL 8.0 server only**. It creates `bee_entregame` and `beetesting` with 191 tables each, including missing/non-unique FK targets. After loading that fixture, run `tests/browser/database-import-regression.mjs HOST_URL` with `ERD_QA_MYSQL_HOST`, `ERD_QA_PASSWORD_FILE` (or `ERD_QA_PASSWORD`) and optional `CHROME_BIN`. The check imports the selected schema, asserts 191 tables / 2876 columns / 76 links / 3 FK omission warnings, and verifies notes and canvas layout in both themes.
 
 ### Browser demo in Docker
 

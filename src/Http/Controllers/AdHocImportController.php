@@ -55,6 +55,7 @@ final class AdHocImportController
 
         $name = 'erd_import_'.bin2hex(random_bytes(12));
         $files = [];
+        $stage = 'connection';
         try {
             $config = [
                 'driver' => $input['driver'],
@@ -131,7 +132,13 @@ final class AdHocImportController
                 return response()->json(['message' => 'Connection successful.']);
             }
 
-            $data = $importer->importConnection($connection, $input['database']);
+            $stage = 'metadata';
+            try {
+                $data = $importer->importConnection($connection, $input['database']);
+            } catch (\InvalidArgumentException $exception) {
+                // Only importer validation messages are safe to expose; never raw driver exceptions.
+                return response()->json(['error' => 'Schema import failed: '.$exception->getMessage()], 422);
+            }
             if ($input['hide_laravel'] ?? false) {
                 try {
                     $data = (new LaravelTableFilter)->snapshot($data);
@@ -139,6 +146,7 @@ final class AdHocImportController
                     return response()->json(['error' => $exception->getMessage()], 422);
                 }
             }
+            $stage = 'save';
             $diagram = Diagram::create([
                 'name' => trim($input['name']),
                 'type' => Diagram::TYPE_RELATIONAL,
@@ -147,7 +155,12 @@ final class AdHocImportController
 
             return response()->json(['redirect' => route('erd.boards.relational', $diagram)]);
         } catch (Throwable) {
-            return response()->json(['error' => 'The operation failed. Check the connection settings, TLS files and database permissions.'], 422);
+            $message = match ($stage) {
+                'metadata' => 'The connection succeeded, but schema metadata could not be read. Check metadata read permissions and supported database features.',
+                'save' => 'The schema was read, but the project could not be saved. Check diagram storage availability.',
+                default => 'The operation failed. Check the connection settings, TLS files and database permissions.',
+            };
+            return response()->json(['error' => $message], 422);
         } finally {
             DB::purge($name);
             foreach ($files as $path) {
