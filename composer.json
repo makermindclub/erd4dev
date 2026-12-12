@@ -45,5 +45,8 @@
         "source": "https://github.com/makermindclub/erd4dev"
     },
     "minimum-stability": "alpha",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "suggest": {
+        "yajra/laravel-oci8": "Required for Oracle connections in a Laravel host (use ^12.11.3 with Laravel 12 and enable OCI8)."
+    }
 }

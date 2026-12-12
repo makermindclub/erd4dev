@@ -20,7 +20,17 @@ ready() {
     done
 }
 ready
+docker exec "$name" php --ri mysqlnd | grep -q auth_plugin_mysql_clear_password
 docker exec "$name" php -r '
+foreach (["mysql", "pgsql", "sqlite", "sqlsrv"] as $driver) {
+    if (!in_array($driver, PDO::getAvailableDrivers(), true)) throw new RuntimeException("Missing PDO driver: ".$driver);
+}
+if (!is_readable("/usr/local/share/erd4dev/rds-global-bundle.pem")) exit(1);
+if (!extension_loaded("oci8") || !function_exists("oci_client_version")) exit(1);
+if (!class_exists("Yajra\\Oci8\\Oci8ServiceProvider")) {
+    require "/app/vendor/autoload.php";
+    if (!class_exists("Yajra\\Oci8\\Oci8ServiceProvider")) exit(1);
+}
 $db = new PDO("sqlite:/var/lib/erd4dev/database.sqlite");
 $db->exec("CREATE TABLE smoke_persistence (id INTEGER PRIMARY KEY)");
 $db->exec("INSERT INTO smoke_persistence VALUES (42)");

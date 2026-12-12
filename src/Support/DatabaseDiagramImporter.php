@@ -16,11 +16,13 @@ final class DatabaseDiagramImporter
         $connections = [];
         $allowed = config('erd.import_connections') ?? [config('database.default')];
         foreach (config('database.connections', []) as $name => $settings) {
+            $configured = ! empty($settings['database']) || ! empty($settings['url'])
+                || (($settings['driver'] ?? '') === 'oracle' && (! empty($settings['service_name']) || ! empty($settings['tns'])));
             if (! in_array($name, $allowed, true)
-                || (empty($settings['database']) && empty($settings['url']))) {
+                || ! $configured) {
                 continue;
             }
-            if (in_array($settings['driver'] ?? '', ['sqlite', 'mysql', 'mariadb', 'pgsql', 'sqlsrv'], true)) {
+            if (in_array($settings['driver'] ?? '', ['sqlite', 'mysql', 'mariadb', 'pgsql', 'sqlsrv', 'oracle'], true)) {
                 $connections[$name] = $settings['driver'];
             }
         }
@@ -39,7 +41,7 @@ final class DatabaseDiagramImporter
     public function importConnection(Connection $database, string $connection): array
     {
         $dialect = $database->getDriverName() === 'mariadb' ? 'mysql' : $database->getDriverName();
-        $schema = $this->read(fn () => $database->getSchemaBuilder());
+        $schema = $this->read(fn () => $dialect === 'oracle' ? new OracleSchemaReader($database) : $database->getSchemaBuilder());
         // Laravel's MySQL table listing without a schema includes other visible databases.
         $namespace = $dialect === 'mysql' ? $database->getDatabaseName() : null;
         $tables = $this->read(fn () => $schema->getTables($namespace));
@@ -50,7 +52,7 @@ final class DatabaseDiagramImporter
         foreach ($tables as $table) {
             $namespace = $table['schema'] ?? null;
             $qualified = $table['schema_qualified_name'] ?? $table['name'];
-            $names[$qualified] = in_array($namespace, [null, 'main', 'public', 'dbo'], true) || $dialect === 'mysql'
+            $names[$qualified] = in_array($namespace, [null, 'main', 'public', 'dbo'], true) || in_array($dialect, ['mysql', 'oracle'], true)
                 ? $table['name'] : $qualified;
         }
         $quote = static fn (string $name): string => '"'.str_replace('"', '""', $name).'"';
@@ -139,6 +141,11 @@ final class DatabaseDiagramImporter
         foreach ($data['tables'] as &$table) {
             foreach ($table['columns'] as &$column) {
                 $native = $metadata[$table['name']][$column['name']];
+                if (isset($native['custom_type'])) {
+                    $column['type'] = 'custom';
+                    $column['customType'] = $native['custom_type'];
+                    unset($column['precision'], $column['scale'], $column['length']);
+                }
                 $column['autoIncrement'] = (bool) ($native['auto_increment'] ?? false);
                 $column['unsigned'] = str_contains(strtolower($native['type']), 'unsigned');
             }

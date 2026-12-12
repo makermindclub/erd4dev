@@ -287,6 +287,183 @@ class PackageIntegrationTest extends TestCase
         return $connection;
     }
 
+    public function test_standalone_sql_server_uses_encryption_and_its_native_port(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        $connection = DB::connection('testing');
+        DB::partialMock()->shouldReceive('connectUsing')->once()->withArgs(function ($name, $settings) {
+            $this->assertSame('sqlsrv', $settings['driver']);
+            $this->assertSame(1433, $settings['port']);
+            $this->assertSame('master', $settings['database']);
+            $this->assertSame('yes', $settings['encrypt']);
+            $this->assertSame('false', $settings['trust_server_certificate']);
+            return true;
+        })->andReturn($connection);
+        $this->postJson('/erd/import/database', ['action' => 'test', 'driver' => 'sqlsrv', 'host' => 'sql.example.com', 'username' => 'reader', 'tls' => 'verify'])
+            ->assertOk()->assertJsonPath('message', 'Connection successful.');
+    }
+
+    public function test_standalone_mariadb_is_an_explicit_driver(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        $connection = DB::connection('testing');
+        DB::partialMock()->shouldReceive('connectUsing')->once()->withArgs(fn ($name, $settings) => $settings['driver'] === 'mariadb' && $settings['port'] === 3306)->andReturn($connection);
+        $this->postJson('/erd/import/database', ['action' => 'test', 'driver' => 'mariadb', 'host' => 'db.example.com', 'username' => 'reader', 'tls' => 'disabled'])
+            ->assertOk();
+    }
+
+    public function test_aurora_and_iam_connections_cannot_disable_certificate_verification(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        foreach ([['driver' => 'aurora-mysql'], ['driver' => 'mysql', 'auth_mode' => 'iam']] as $profile) {
+            foreach (['disabled', 'require'] as $tls) {
+                $this->postJson('/erd/import/database', $profile + ['action' => 'test', 'host' => 'cluster.example.com', 'username' => 'reader', 'tls' => $tls])
+                    ->assertUnprocessable()->assertJsonPath('error', 'Aurora and IAM connections require verified TLS.');
+            }
+        }
+    }
+
+    public function test_aurora_uses_the_mysql_driver_without_truncating_iam_tokens(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        $connection = $this->createMock(\Illuminate\Database\Connection::class);
+        $connection->method('getPdo')->willReturn(DB::connection('testing')->getPdo());
+        $connection->method('selectOne')->willReturn((object) ['Value' => 'TLS_AES_256_GCM_SHA384']);
+        $token = str_repeat('signed-token-canary', 300);
+        DB::partialMock()->shouldReceive('connectUsing')->once()->withArgs(function ($name, $settings) use ($token) {
+            $this->assertSame('mysql', $settings['driver']);
+            $this->assertSame($token, $settings['password']);
+            $this->assertSame(3306, $settings['port']);
+            return true;
+        })->andReturn($connection);
+        $this->postJson('/erd/import/database', ['action' => 'test', 'driver' => 'aurora-mysql', 'host' => 'cluster.example.com', 'username' => 'reader', 'password' => $token, 'auth_mode' => 'iam', 'tls' => 'verify'])
+            ->assertOk()->assertDontSee('signed-token-canary');
+    }
+
+    public function test_sqlite_upload_imports_metadata_and_deletes_its_temporary_copy(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        $path = tempnam(sys_get_temp_dir(), 'erd-test-sqlite-');
+        try {
+            $db = new \PDO('sqlite:'.$path);
+            $db->exec("CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO customers VALUES (1, 'private-row-canary')");
+            $db = null;
+            $before = hash_file('sha256', $path);
+            $this->post('/erd/import/database', [
+                'action' => 'import', 'driver' => 'sqlite', 'name' => 'Uploaded SQLite',
+                'sqlite_file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('database.sqlite', file_get_contents($path)),
+            ])->assertOk()->assertJsonStructure(['redirect']);
+            $diagram = Diagram::firstOrFail();
+            $this->assertSame(['customers'], array_column($diagram->data['tables'], 'name'));
+            $this->assertSame('sqlite', $diagram->data['dialect']);
+            $this->assertStringNotContainsString('private-row-canary', $diagram->toJson());
+            $this->assertStringNotContainsString(sys_get_temp_dir(), $diagram->toJson());
+            $this->assertSame($before, hash_file('sha256', $path));
+            $this->assertSame([], glob(sys_get_temp_dir().'/erd-sqlite-*'));
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public static function oracleSchemaContexts(): array
+    {
+        return ['own schema' => [true], 'other accessible schema' => [false]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('oracleSchemaContexts')]
+    public function test_oracle_snapshot_reads_bound_dictionary_metadata_and_preserves_numeric_sizes(bool $ownSchema): void
+    {
+        $connection = $this->createMock(\Illuminate\Database\Connection::class);
+        $connection->method('getDriverName')->willReturn('oracle');
+        $connection->expects($this->never())->method('getSchemaBuilder');
+        $connection->method('selectOne')->willReturn((object) ['owner' => 'APP', 'login' => $ownSchema ? 'APP' : 'LOGIN']);
+        $connection->method('select')->willReturnCallback(function ($sql, $bindings = []) {
+            $sql = str_replace('user_', 'all_', $sql);
+            $this->assertSame('APP', $bindings[0]);
+            if (str_contains($sql, 'from all_tables')) {
+                return [(object) ['name' => 'PARENTS', 'schema' => 'APP'], (object) ['name' => 'CHILDREN', 'schema' => 'APP']];
+            }
+            $table = $bindings[1];
+            if (str_contains($sql, 'from all_tab_columns')) {
+                $column = fn ($name, $type, $precision = null, $scale = null, $length = 0) => (object) [
+                    'name' => $name, 'type' => $type, 'precision' => $precision, 'scale' => $scale,
+                    'char_length' => $length, 'data_length' => $length, 'nullable' => 'N', 'identity_column' => 'NO',
+                ];
+                return $table === 'PARENTS'
+                    ? [$column('ID', 'NUMBER', 10, 0), $column('NAME', 'VARCHAR2', null, null, 80), $column('AMOUNT', 'NUMBER', 12, 2), $column('UNBOUNDED', 'NUMBER'), $column('ROUNDED', 'NUMBER', 12, -2)]
+                    : [$column('ID', 'NUMBER', 10, 0), $column('PARENT_ID', 'NUMBER', 10, 0)];
+            }
+            if (str_contains($sql, 'r_constraint_name')) {
+                return $table === 'CHILDREN' ? [(object) ['name' => 'FK_PARENT', 'column_name' => 'PARENT_ID', 'foreign_schema' => 'APP', 'foreign_table' => 'PARENTS', 'foreign_column' => 'ID']] : [];
+            }
+            if (str_contains($sql, 'from all_indexes')) return [];
+            if (str_contains($sql, 'from all_constraints')) {
+                return [(object) ['name' => 'PK_'.$table, 'column_name' => 'ID', 'kind' => 'P']];
+            }
+            throw new \RuntimeException('Unexpected metadata query');
+        });
+        $data = (new DatabaseDiagramImporter)->importConnection($connection, 'FREEPDB1');
+        $this->assertCount(2, $data['tables']);
+        $this->assertCount(1, $data['foreignKeys']);
+        $parent = collect($data['tables'])->firstWhere('name', 'PARENTS');
+        $this->assertSame(80, collect($parent['columns'])->firstWhere('name', 'NAME')['length']);
+        $amount = collect($parent['columns'])->firstWhere('name', 'AMOUNT');
+        $this->assertSame(12, $amount['precision']);
+        $this->assertSame(2, $amount['scale']);
+        $this->assertSame('NUMBER', collect($parent['columns'])->firstWhere('name', 'UNBOUNDED')['customType']);
+        $this->assertSame('NUMBER(12,-2)', collect($parent['columns'])->firstWhere('name', 'ROUNDED')['customType']);
+    }
+
+    public function test_oracle_form_uses_service_name_and_does_not_accept_tns_injection(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        $connection = DB::connection('testing');
+        DB::partialMock()->shouldReceive('connectUsing')->twice()->withArgs(function ($name, $settings) {
+            $this->assertSame('oracle', $settings['driver']);
+            $this->assertSame('AL32UTF8', $settings['charset']);
+            $this->assertStringContainsString('(SERVICE_NAME=FREEPDB1)', $settings['tns']);
+            $this->assertStringContainsString('(PORT=1521)', $settings['tns']);
+            if (str_contains($settings['tns'], '(PROTOCOL=TCPS)')) {
+                $this->assertStringContainsString('(SSL_SERVER_DN_MATCH=YES)', $settings['tns']);
+                $this->assertStringContainsString('(WALLET_LOCATION=SYSTEM)', $settings['tns']);
+            }
+            return true;
+        })->andReturn($connection);
+        $input = ['action' => 'test', 'driver' => 'oracle', 'host' => 'oracle.example.com', 'username' => 'reader', 'database' => 'FREEPDB1', 'tls' => 'disabled'];
+        $this->postJson('/erd/import/database', $input)->assertOk();
+        $input['tls'] = 'verify';
+        $this->postJson('/erd/import/database', $input)->assertOk();
+        $input['database'] = 'FREEPDB1)(ADDRESS=(HOST=other))';
+        $this->postJson('/erd/import/database', $input)->assertUnprocessable();
+    }
+
+    public function test_oracle_host_connections_accept_service_or_tns_without_publishing_credentials(): void
+    {
+        config(['database.connections.oracle' => ['driver' => 'oracle', 'service_name' => 'FREEPDB1', 'password' => 'private-oracle-canary'], 'erd.import_connections' => ['oracle']]);
+        $this->assertSame(['oracle' => 'oracle'], (new DatabaseDiagramImporter)->connections());
+        Livewire::test(ProjectDashboard::class)->call('toggleImport', 'database')->assertSet('importConnection', 'oracle')
+            ->assertDontSee('private-oracle-canary')->assertDontSee('FREEPDB1');
+        config(['database.connections.oracle' => ['driver' => 'oracle', 'tns' => 'private-tns-canary']]);
+        $this->assertSame(['oracle' => 'oracle'], (new DatabaseDiagramImporter)->connections());
+    }
+
+    public function test_sqlite_upload_does_not_accept_server_paths_or_non_sqlite_content(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        $input = ['action' => 'import', 'driver' => 'sqlite', 'name' => 'Invalid upload', 'database' => '/var/lib/erd4dev/database.sqlite'];
+        $this->postJson('/erd/import/database', $input)->assertUnprocessable();
+        $this->post('/erd/import/database', $input + ['sqlite_file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('fake.sqlite', 'not a database')])
+            ->assertUnprocessable()->assertJsonPath('error', 'Upload a valid SQLite database file.');
+        $this->assertSame(0, Diagram::count());
+    }
+
     public function test_access_is_denied_until_host_grants_permission(): void
     {
         $this->get('/erd')->assertForbidden();
