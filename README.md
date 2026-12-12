@@ -70,7 +70,9 @@ JSON import automatically detects ER diagrams and relational models exported by 
 
 Start with an ER model and generate a linked relational model, or import SQL/database metadata directly into an independent editable relational board. Structural changes to linked models belong in the ER source.
 
-SQL is parsed as text and never executed. Database import reads schema metadata from connections configured in `config/database.php`. Supported Laravel native drivers (SQLite, MySQL/MariaDB, PostgreSQL and SQL Server). Only SQLite has been tested against a real database.
+SQL is parsed as text and never executed. In Composer installations, database import uses the host Laravel default connection from `config/database.php`, including its existing `.env`, URL, TLS and credentials. No credentials form or connection selector is shown for this single connection. To expose additional configured connections, publish `erd-config` and set `import_connections` in `config/erd.php` to an explicit array of connection names. Only those names with a database or URL configured are offered; credentials are never sent to the browser. `package.json` builds frontend assets and does not configure database access. Database import reads schema metadata only. Supported Laravel native drivers (SQLite, MySQL/MariaDB, PostgreSQL and SQL Server). SQLite, PostgreSQL and MariaDB have been exercised against real databases. MySQL 8.0, SQL Server 2022 and Oracle Free 23 have also been exercised against local database fixtures.
+
+MySQL/MariaDB snapshots are restricted to the selected connection database before applying the 250-table limit. Database imports keep tables and columns when an FK cannot be represented: a missing/external table or column, a destination without a complete primary/unique key, or an overlapping reference is omitted with a specific warning. They never invent uniqueness or modify source records. Saved warnings appear under **Import notes** on the relational board. SQL file imports remain strict and reject incompatible references.
 
 Snapshots contain tables, columns, primary/unique keys and foreign keys. Data, defaults, checks, views, routines, ordinary indexes, collations and referential actions are outside the diagram representation. Unsupported structures are reported. Editing a snapshot changes only the saved diagram, never the source tables or records. Diagram records themselves use the host application's configured storage database.
 
@@ -119,6 +121,133 @@ The package's development configuration accepts alpha dependencies and prefers s
 
 Include the compiled `dist/erd.js` and `dist/erd.css` in releases; consumers do not need Node.js or a frontend build.
 
+### Published Docker images (GHCR)
+
+The **Test and release** workflow publishes `ghcr.io/makermindclub/erd4dev:develop` after tests and a standalone-container persistence check pass on `develop`. Releases on `main` publish `:latest`, the release tag (for example `:v0.3.0`), and a commit tag. Images support Linux AMD64 and ARM64. A tag becomes available only after its publication job completes.
+
+The package owner must set the container package visibility to **Public** in its GitHub package settings once after first publication. Public packages can be pulled without a GitHub login. GitHub currently provides free GHCR storage and bandwidth; this distributes the image, while the machine running it is supplied by the user. See [GitHub Packages billing](https://docs.github.com/en/billing/concepts/product-billing/github-packages).
+
+```bash
+docker run -d --name erd4dev \
+  -p 127.0.0.1:8080:8000 \
+  -v erd4dev-data:/var/lib/erd4dev \
+  -v erd4dev-blueprints:/app/blueprints \
+  ghcr.io/makermindclub/erd4dev:develop
+```
+
+Open `http://localhost:8080/erd`. No checkout, Composer installation, database server, or manual migrations are needed. The data volume preserves diagrams and a randomly generated installation key across container replacements; the Blueprint volume preserves generated drafts. Back up both volumes. `APP_KEY` can also be supplied explicitly.
+
+This image runs the shared editor in Laravel's local environment with debug output disabled and the PHP development server. It has no login or per-user isolation. The command binds to localhost; remote access should pass through an authenticated proxy or SSH tunnel.
+
+To build and verify locally:
+
+```bash
+docker build -f demo/Dockerfile -t erd4dev:local .
+sh tests/docker-smoke.sh erd4dev:local
+```
+
+### Rendering large diagrams in batches
+
+ER and relational canvases reveal their initial node DOM across animation frames, with a visible progress counter and an 80 ms pause after every ten nodes during loading. The complete graph remains in WireFlow and Livewire throughout loading: the renderer never removes unrendered tables from the model. Subsequent additions render normally. Pending frames and pauses are cancelled when the canvas is destroyed.
+
+Set `node_render_batch_size` in `config/erd.php` to tune nodes per frame (default **2**). Use `0` for a single render when comparing performance. This spreads the initial node rendering work; it does not reduce database import time, snapshot size, or the final DOM size.
+
+Relational boards with at least 40 tables skip painting elements outside the viewport and its rendering margin. Image exports capture the full diagram on a separate canvas.
+
+Relational boards with 40 or more tables mount detailed column editors only near the visible area. At zoom levels below 45%, lightweight table cards keep the overview responsive. Focused fields and tables being dragged stay mounted. All tables and foreign keys remain in the model and in SQL, JSON and image exports. The relationship editor is rendered when opened.
+
+Dropping a table saves its coordinates without rendering the board again. Only the moved node is acknowledged; if crossing another table changes a relationship's handles or label, only those connected edges are patched. Package JS/CSS URLs include a content hash so a page reload fetches updated assets after deployment.
+
+To check real pointer dragging, saved positions, editor visibility and offscreen-table editing against disposable fixtures:
+
+```bash
+EXPECT_INCREMENTAL=1 node tests/browser/drag-benchmark.mjs http://localhost:8080/erd/boards/relational/ID 100
+node tests/browser/large-board-check.mjs http://localhost:8080/erd/boards/relational/ID
+```
+
+Create repeatable, synthetic delivery-domain diagram fixtures in a disposable host application:
+
+```bash
+php artisan erd:seed-performance --tables=10,20,30,100 --columns=12
+# Inside a running published container:
+docker exec erd4dev php artisan erd:seed-performance
+```
+
+The command creates diagram records, never domain tables or customer/order records. It prints board URLs and reuses existing diagrams with the same fixture names; it does not overwrite them. These fixtures are synthetic and do not contain the Bee Delivery database schema or records.
+
+The browser benchmark records complete-load time, long tasks, frame gaps, visible-node counts and snapshot bytes. With Playwright and Chromium installed:
+
+```bash
+npm ci
+npx playwright install chromium
+node tests/browser/render-benchmark.mjs http://localhost:8080/erd/boards/relational/ID 30
+CHECK_EDITING=1 node tests/browser/render-benchmark.mjs http://localhost:8080/erd/boards/relational/ID 30
+CHECK_PAN=1 CHECK_IMAGE=1 node tests/browser/render-benchmark.mjs http://localhost:8080/erd/boards/relational/ID 60
+```
+
+Optional `CHROME_BIN` and `PLAYWRIGHT_MODULE` environment variables select an existing browser and Playwright installation. `CHECK_EDITING=1` also renames/restores a table, checks SQL export includes every table, and reloads the saved diagram. Use disposable fixtures for this check.
+
+An indicative Chromium run on 2026-12-08 with 30 tables, 12 columns each, and 29 foreign keys measured:
+
+| Initial rendering | Largest long task | Complete load | Snapshot |
+| --- | --- | --- | --- |
+| Single render | 8,478 ms | 12,172 ms | 94,481 bytes |
+| 10 nodes per frame | 3,238 ms | 10,659 ms | 94,481 bytes |
+| 2 nodes per frame | 881 ms | 11,064 ms | 94,481 bytes |
+
+These are individual local runs, not guaranteed timings. The main gain is shorter uninterrupted pauses, while the same complete model is rendered. The 100-table fixture is available for heavier profiling; it is not covered by these timing results.
+
+To rebuild distributed assets after source changes:
+
+```bash
+composer install
+npm ci
+npm run build
+```
+
+### One-time database import
+
+In Docker standalone mode, **Database** opens a dedicated one-time connection page. The diagram storage database is not offered as an import source. Choose a database engine, a reachable host/IP, port and database credentials. SQLite uses a temporary database-file upload instead of network credentials. Oracle requires a service/PDB name and imports only the connected user’s current schema. **Test connection** checks access; **Browse databases** lists up to 250 visible databases without creating a project. PostgreSQL uses `postgres` for discovery when the database is blank; enter an accessible database if your account cannot connect there. Enter a database and project name, then choose **Import schema**.
+
+PostgreSQL and MySQL/MariaDB support verified TLS using the Docker system CA bundle, a custom PEM CA bundle, or mutual TLS with client certificate and unencrypted private key. Verification checks the server identity; use the hostname on the certificate. PostgreSQL also offers encryption without identity verification. Unencrypted transport is an explicit option with a warning. MySQL imports verify that TLS was actually negotiated before proceeding.
+
+The Docker image includes these client drivers (database servers are not bundled):
+
+| Database | Client | Standalone connection |
+| --- | --- | --- |
+| PostgreSQL | PDO PostgreSQL | Host/port, password or IAM token, TLS |
+| MySQL / MariaDB | PDO MySQL + mysqlnd | Separate engine options; verified TLS and certificates |
+| AWS Aurora MySQL | PDO MySQL + mysqlnd | Verified TLS is mandatory; bundled AWS RDS CAs or custom CA |
+| SQL Server / Azure SQL | PDO SQLSRV 5.13.3 + Microsoft ODBC 18 | Port 1433 by default; system CA verification, explicit unverified encryption, or disabled encryption |
+| SQLite | PDO SQLite | Upload a consistent backup, up to 50 MB; read-only metadata import |
+| Oracle | OCI8 3.4.1 + Instant Client 23.26.4 + Laravel OCI8 | Service/PDB name, port 1521 by default; TCP or verified TCPS |
+
+SQL Server private CAs must be installed in the container’s system trust store. Oracle TCPS uses the system trust store by default; for private CAs or mutual TLS, mount an auto-login Oracle wallet read-only and set `ERD_ORACLE_WALLET` to its directory. Oracle uses a dedicated reader for tables, column lengths and numeric precision, PK/UNIQUE keys and composite FKs through dictionary views with bound owner/table parameters. It uses USER_* views for the connected user’s own schema to avoid the cost of broad ALL_* visibility joins, with an ALL_* fallback for another accessible current schema. Unbounded/negative-scale NUMBER, timestamps and other specialized types are preserved as custom types. Oracle service discovery and arbitrary TNS descriptors are not exposed in the form. Composer hosts need OCI8 plus `yajra/laravel-oci8:^12.11.3` for Oracle on Laravel 12; this dependency is installed in the Docker host and remains optional for the library.
+
+SQLite uploads include the database file’s records in transit, so use HTTPS and a trusted administrative host. The temporary copy uses permission `0600`, is opened with SQLite read-only flags plus `query_only` and `trusted_schema=OFF`, and is deleted after each operation. Only metadata is persisted in a diagram; uploads cannot select arbitrary paths on the server. Files above 50 MB are rejected; image PHP upload limits match the form. A backup must include all relevant WAL changes before uploading.
+
+Microsoft ODBC and Oracle Instant Client retain their vendor licenses in the image, separate from this project’s MIT license. Building the image accepts Microsoft’s ODBC EULA; Oracle client archives are pinned and verified against published SHA-256 values for AMD64 and ARM64.
+
+The server discards credentials after each request. Uploaded PEM files (64 KB maximum each) are copied with `0600` permissions and deleted on success or failure; connections are purged. Credentials are not saved to diagrams, Laravel config, sessions, browser storage or application error messages. While working, the password stays in the form so testing, browsing and importing can use it again. **Clear form** or leaving the page removes it. Responses use `Cache-Control: no-store`. Imported diagrams contain schema metadata and the database name, never passwords or TLS materials.
+
+For Aurora MySQL, choose the dedicated profile and use the cluster or reader endpoint. It uses the standard MySQL protocol; no Aurora-specific PHP driver is required ([AWS connection documentation](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Connecting.html)). The image’s mysqlnd includes `mysql_clear_password` for IAM authentication and `caching_sha2_password` for modern password authentication. **AWS RDS CA bundle** verifies the certificate chain using the bundled public AWS CAs; custom PEM CA upload is also available. The client checks the hostname/SAN, not only the certificate chain. IAM mode requires verified TLS and accepts a freshly generated token as the password without truncating it (maximum 16 KB). Tests cover configuration, long-token forwarding, and local MySQL TLS with a SAN different from its CN plus rejection of the wrong hostname. These checks do not constitute authentication against a live Aurora cluster.
+
+Generate IAM tokens outside ERD4Dev and select **AWS IAM token** authentication. Tokens expire for new authentication after 15 minutes and require TLS; see the [AWS IAM connection guide](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/UsingWithRDS.IAMDBAuth.Connecting.html). ERD4Dev does not fetch Secrets Manager values or generate/sign IAM tokens, and never asks for AWS account access keys. Private endpoints need network access from the container, such as a VPN or host-managed tunnel.
+
+`ERD_AD_HOC_IMPORT=true` (or `erd.ad_hoc_import`) explicitly enables standalone mode. Composer installations leave it disabled and inherit the host configuration; enabling it switches their database import flow to one-time connections too. This is an administrative tool that can connect to hosts reachable by its server. Docker Compose binds to localhost and disables debug output. For remote use, put it behind HTTPS and authenticated access; outside `local`, the package requires the host's `erd.access` gate.
+
+The browser regression check exercises standalone navigation, both themes, widths from 320 to 1440 px, TLS field visibility and credential clearing:
+
+```bash
+node tests/browser/connection-import-check.mjs http://localhost:8080
+```
+
+Use `CHROME_BIN` for an existing Chromium binary. Optional `ERD_QA_COMPOSER_URL` also checks the package modal on a host with standalone mode disabled. For disposable database fixtures, set `ERD_QA_PG_HOST` and/or `ERD_QA_MYSQL_HOST`, `ERD_QA_PASSWORD`, and optionally `ERD_QA_CA` (a self-signed test CA PEM path). Fixtures must contain a `sample` database and a `customers` table. These tests create imported projects and expect test-only `postgres`/`root` accounts; never point them at a production workspace.
+
+For the multi-database regression, `python3 tests/Fixtures/mysql-import-regression.py` prints SQL for a **disposable MySQL 8.0 server only**. It creates `bee_entregame` and `beetesting` with 191 tables each, including missing/non-unique FK targets. After loading that fixture, run `tests/browser/database-import-regression.mjs HOST_URL` with `ERD_QA_MYSQL_HOST`, `ERD_QA_PASSWORD_FILE` (or `ERD_QA_PASSWORD`) and optional `CHROME_BIN`. The check imports the selected schema, asserts 191 tables / 2876 columns / 76 links / 3 FK omission warnings, and verifies notes and canvas layout in both themes.
+
+`node tests/browser/database-drivers-check.mjs HOST_URL` checks all engine-specific forms and responsive themes. Optional disposable fixtures are enabled with `ERD_QA_SQLSERVER_HOST`, `ERD_QA_ORACLE_HOST` (plus `ERD_QA_ORACLE_USER` / `ERD_QA_ORACLE_SERVICE` if needed), `ERD_QA_MYSQL_HOST` with `ERD_QA_CA` / `ERD_QA_WRONG_HOST`, or `ERD_QA_SQLITE_FILE`. Credentials come from `ERD_QA_PASSWORD_FILE` or `ERD_QA_PASSWORD`. These fixtures must be isolated test databases with `parents`/`children` tables and a single FK; the checks create diagram projects. Oracle and SQL Server test fixtures use explicit local transport exceptions, while production connections default to verified TLS.
+
 ### Browser demo in Docker
 
 To run the package inside a disposable Laravel host app, with the current checkout mounted as a local Composer path dependency:
@@ -127,7 +256,7 @@ To run the package inside a disposable Laravel host app, with the current checko
 docker compose -f demo/compose.yaml up --build
 ```
 
-Open `http://localhost:8080/erd` (or `http://buntinho:8080/erd` when running on that host). The container creates a Laravel application, uses SQLite for saved diagrams, and exposes the package's normal dashboard, Livewire update endpoint, schema editor and relational editor. Local-environment access is enabled by the package middleware. Generated Blueprint drafts are written to `demo/blueprints/` on the host; the SQLite database lives in `demo/storage/`. Both are ignored by Git. Stop the container with `Ctrl+C` and remove it with `docker compose -f demo/compose.yaml down`.
+Open `http://localhost:8080/` or `http://localhost:8080/erd` (use `buntinho` instead of `localhost` when running on that host). In this demo container only, `/` redirects to `/erd`; installing ERD4Dev through Composer does not change the host application's root route. The container creates a Laravel application, uses SQLite for saved diagrams, and exposes the package's normal dashboard, Livewire update endpoint, schema editor and relational editor. Local-environment access is enabled by the package middleware. Generated Blueprint drafts are written to `demo/blueprints/` on the host; the SQLite database lives in `demo/storage/`. Both are ignored by Git. Stop the container with `Ctrl+C` and remove it with `docker compose -f demo/compose.yaml down`.
 
 The `demo/` harness is excluded from Composer archives via `.gitattributes`; it does not add a web app or deployment step to the release workflow on `main`.
 

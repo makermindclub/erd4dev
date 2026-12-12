@@ -33,7 +33,7 @@ x-data="{
         { label: 'Other', types: ['boolean', 'uuid', 'json', 'xml', 'enum', 'custom'] },
     ],
 }"
-    x-init="shortcutsCleanup = window.installBoardShortcuts($el, $wire, 'relational'); $nextTick(() => { const canvas = $el.querySelector('.flow-container'); connectionsCleanup = window.installRelationalConnections(canvas); relationshipHelpCleanup = window.installRelationshipHelp(canvas, $wire); })"
+    x-init="shortcutsCleanup = window.installBoardShortcuts($el, $wire, 'relational'); $nextTick(() => { const canvas = $el.querySelector('.flow-container'); connectionsCleanup = window.installRelationalConnections(canvas, $wire); relationshipHelpCleanup = window.installRelationshipHelp(canvas, $wire); })"
     @relational-saved.window="showNotice('Changes saved to the relational model only.')"
     @relational-regenerated.window="showNotice('Relational model regenerated from ER.')"
     @relational-edit-rejected.window="showNotice($event.detail.message, 'warning')"
@@ -51,6 +51,18 @@ x-data="{
             <strong>Independent model</strong><span>Edit the imported structure here. The source database stays unchanged.</span>
         @endif
     </div>
+
+    @if ($warnings !== [])
+        <details class="rel-import-notes">
+            <summary>Import notes ({{ count($warnings) }}) — review omitted structures</summary>
+            <p>These notes describe the imported snapshot. Your source database has not been changed.</p>
+            <ul>
+                @foreach ($warnings as $index => $warning)
+                    <li wire:key="import-note-{{ $index }}">{{ $warning }}</li>
+                @endforeach
+            </ul>
+        </details>
+    @endif
 
     @if ($isOutdated)
         {{-- The ER source changed after generation. Show drift and reuse the existing regeneration action and confirmation. --}}
@@ -104,7 +116,9 @@ x-data="{
         <button type="button" @click="guideOpen = false" aria-label="Close guide">✕</button>
     </div>
 
-    @include('erd::livewire.partials.relational-structure-editor')
+    @if ($showStructureEditor)
+        @include('erd::livewire.partials.relational-structure-editor')
+    @endif
 
     <div x-show="$wire.showDraftNotice" x-cloak x-effect="if ($wire.showDraftNotice) $nextTick(() => $refs.draftClose.focus())" class="rel-modal rel-draft-overlay" role="dialog" aria-modal="true" aria-labelledby="draft-title"
         @click.self="$wire.showDraftNotice = false" @keydown.escape.window="$wire.showDraftNotice = false">
@@ -182,7 +196,7 @@ x-data="{
 
     <section class="relative min-h-0 flex-1 overflow-hidden">
         @if ($tables)
-            <x-flow wire:ignore :nodes="$nodes" :edges="$edges" :controls="true" :minimap="true"
+            <x-erd-flow wire:ignore :nodes="$nodes" :edges="$edges" :controls="true" :minimap="true"
                 background="dots" default-edge-type="floating"
                 :config="[
                     'connectionMode' => 'loose',
@@ -190,12 +204,16 @@ x-data="{
                     'nodesConnectable' => false,
                     'edgesReconnectable' => false,
                     'elementsSelectable' => true,
+                    'cullingAutoThreshold' => 40,
+                    'cullingBuffer' => 120,
                     'edgeTypes' => [
                         'relational-self-loop' => \ArtisanFlow\WireFlow\View\Components\WireFlow::js('window.relationalSelfLoopPath'),
                     ],
                 ]"
                 @node-drag-end="onNodeDragEnd" style="width: 100%; height: 100%;">
                 <x-slot:node>
+                    <div x-data="erdTableDetails" :data-erd-details="String(detailsVisible)">
+                    <template x-if="detailsVisible">
                     <article class="rel-node">
                         <header class="rel-node-head">
                             <div class="rel-node-title nodrag">
@@ -340,10 +358,17 @@ x-data="{
                             </form>
                         @endif
                     </article>
+                    </template>
+                    <article x-show="!detailsVisible" class="rel-node rel-node-placeholder"
+                        :style="{ height: Math.max(80, node.dimensions?.height || 120) + 'px' }">
+                        <header class="rel-node-head"><strong x-text="node.data.name"></strong></header>
+                        <p class="p-4 text-sm text-slate-400"><span x-text="node.data.columns.length"></span> columns · Zoom in to edit</p>
+                    </article>
+                    </div>
                 </x-slot:node>
 
                 <x-erd::board-background-picker model="relational model" />
-            </x-flow>
+            </x-erd-flow>
         @else
             <div class="flex h-full items-center justify-center p-8 text-center">
                 <div>

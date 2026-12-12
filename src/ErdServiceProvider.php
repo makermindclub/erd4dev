@@ -22,6 +22,7 @@ class ErdServiceProvider extends ServiceProvider
     {
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'erd');
         Blade::anonymousComponentPath(__DIR__.'/../resources/views/components', 'erd');
+        Blade::component(\Makermind\Erd4dev\View\Components\BatchedFlow::class, 'erd-flow');
 
         Livewire::component('erd.project-dashboard', ProjectDashboard::class);
         Livewire::component('erd.schema-board', SchemaBoard::class);
@@ -32,7 +33,7 @@ class ErdServiceProvider extends ServiceProvider
         $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([InstallCommand::class]);
+            $this->commands([InstallCommand::class, \Makermind\Erd4dev\Commands\SeedPerformanceCommand::class]);
             $this->publishes([__DIR__.'/../config/erd.php' => config_path('erd.php')], 'erd-config');
             // Keep a fixed migration filename so repeated installs do not create duplicates.
             $this->publishes([

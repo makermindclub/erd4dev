@@ -99,6 +99,16 @@ class ProjectDashboard extends Component
 
     public function toggleImport(string $format = 'json'): void
     {
+        if ($format === 'database' && config('erd.ad_hoc_import')) {
+            $this->redirectRoute('erd.import.database');
+
+            return;
+        }
+        if ($format === 'database') {
+            $connections = $this->databaseConnections;
+            $default = config('database.default');
+            $this->importConnection = array_key_exists($default, $connections) ? $default : (array_key_first($connections) ?? '');
+        }
         $this->showImport = ! $this->showImport || $this->importFormat !== $format;
         $this->importFormat = in_array($format, ['sql', 'database'], true) ? $format : 'json';
         $this->importError = '';
@@ -136,38 +146,28 @@ class ProjectDashboard extends Component
 
     public function importDatabaseProject(DatabaseDiagramImporter $importer): void
     {
+        if (config('erd.ad_hoc_import')) {
+            $this->importError = 'Use a one-time connection in standalone mode.';
+
+            return;
+        }
         $this->validateOnly('importProjectName');
         $this->importError = '';
         try {
             $data = $importer->import($this->importConnection);
+            if ($this->hideLaravelTablesOnImport) {
+                $prefix = (string) config("database.connections.{$this->importConnection}.prefix", '');
+                $data = (new LaravelTableFilter)->snapshot($data, $prefix);
+            }
         } catch (InvalidArgumentException $exception) {
             $this->importError = $exception->getMessage();
 
             return;
         } catch (\Throwable $exception) {
-            report($exception);
+            // Connection exceptions may contain DSNs or credentials.
             $this->importError = 'Could not read the schema. Check the connection settings and metadata read permissions.';
 
             return;
-        }
-
-        if ($this->hideLaravelTablesOnImport) {
-            $originalCount = count($data['tables'] ?? []);
-            $data['tables'] = (new LaravelTableFilter)->tables($data['tables'] ?? []);
-            $includedIds = array_column($data['tables'], 'id');
-            $data['foreignKeys'] = array_values(array_filter(
-                $data['foreignKeys'] ?? [],
-                fn (array $key): bool => in_array($key['fromTable'] ?? null, $includedIds, true)
-                    && in_array($key['toTable'] ?? null, $includedIds, true),
-            ));
-            if ($data['tables'] === []) {
-                $this->importError = 'No application tables were found after hiding Laravel internal tables. Turn off the hide option to import this schema.';
-
-                return;
-            }
-            if (count($data['tables']) < $originalCount) {
-                $data['warnings'][] = 'Laravel internal tables were excluded during import. The users table remains included.';
-            }
         }
 
         $diagram = Diagram::create([

@@ -19,7 +19,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mbstring, dom, pdo_sqlite, xml
+          extensions: mbstring, dom, pdo_sqlite, pdo_mysql, xml
           tools: composer:v2
           coverage: none
       - run: composer validate --strict
@@ -29,6 +29,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Rebuild distributed assets
+        run: npm run build
+      - name: Verify distributed assets match sources
+        run: git diff --exit-code -- dist/erd.js dist/erd.css
       - name: Test guided relationship rules
         run: node --test tests/js/*.test.mjs
       - run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
@@ -81,3 +87,60 @@ jobs:
           PACKAGIST_USERNAME: ${{ secrets.PACKAGIST_USERNAME }}
           PACKAGIST_TOKEN: ${{ secrets.PACKAGIST_TOKEN }}
         run: python3 .github/scripts/packagist_sync.py
+
+  container:
+    needs: [test, release]
+    if: >-
+      !cancelled() && needs.test.result == 'success' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.ref == 'refs/heads/develop' ||
+       (github.ref == 'refs/heads/main' && needs.release.result == 'success'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: container-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build test image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: demo/Dockerfile
+          load: true
+          tags: erd4dev:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Check standalone startup and persistence
+        run: sh tests/docker-smoke.sh erd4dev:smoke
+      - name: Sign in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image tags
+        id: metadata
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=develop,enable=${{ github.ref == 'refs/heads/develop' }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=${{ needs.release.outputs.tag }},enable=${{ github.ref == 'refs/heads/main' }}
+            type=sha
+      - name: Publish Linux AMD64 and ARM64 images
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: demo/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.metadata.outputs.tags }}
+          labels: ${{ steps.metadata.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

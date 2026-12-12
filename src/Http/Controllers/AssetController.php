@@ -7,6 +7,13 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AssetController
 {
+    public static function version(string $file): string
+    {
+        abort_unless(in_array($file, ['erd.js', 'erd.css'], true), 404);
+
+        return substr(hash_file('sha256', __DIR__.'/../../../dist/'.$file), 0, 12);
+    }
+
     public function show(string $file): BinaryFileResponse
     {
         $files = [
