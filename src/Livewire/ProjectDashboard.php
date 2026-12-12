@@ -99,6 +99,16 @@ class ProjectDashboard extends Component
 
     public function toggleImport(string $format = 'json'): void
     {
+        if ($format === 'database' && config('erd.ad_hoc_import')) {
+            $this->redirectRoute('erd.import.database');
+
+            return;
+        }
+        if ($format === 'database') {
+            $connections = $this->databaseConnections;
+            $default = config('database.default');
+            $this->importConnection = array_key_exists($default, $connections) ? $default : (array_key_first($connections) ?? '');
+        }
         $this->showImport = ! $this->showImport || $this->importFormat !== $format;
         $this->importFormat = in_array($format, ['sql', 'database'], true) ? $format : 'json';
         $this->importError = '';
@@ -136,6 +146,11 @@ class ProjectDashboard extends Component
 
     public function importDatabaseProject(DatabaseDiagramImporter $importer): void
     {
+        if (config('erd.ad_hoc_import')) {
+            $this->importError = 'Use a one-time connection in standalone mode.';
+
+            return;
+        }
         $this->validateOnly('importProjectName');
         $this->importError = '';
         try {
@@ -149,7 +164,7 @@ class ProjectDashboard extends Component
 
             return;
         } catch (\Throwable $exception) {
-            report($exception);
+            // Connection exceptions may contain DSNs or credentials.
             $this->importError = 'Could not read the schema. Check the connection settings and metadata read permissions.';
 
             return;

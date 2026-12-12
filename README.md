@@ -70,7 +70,7 @@ JSON import automatically detects ER diagrams and relational models exported by 
 
 Start with an ER model and generate a linked relational model, or import SQL/database metadata directly into an independent editable relational board. Structural changes to linked models belong in the ER source.
 
-SQL is parsed as text and never executed. Database import reads schema metadata from connections configured in `config/database.php`. Supported Laravel native drivers (SQLite, MySQL/MariaDB, PostgreSQL and SQL Server). Only SQLite has been tested against a real database.
+SQL is parsed as text and never executed. In Composer installations, database import uses the host Laravel default connection from `config/database.php`, including its existing `.env`, URL, TLS and credentials. No credentials form or connection selector is shown for this single connection. To expose additional configured connections, publish `erd-config` and set `import_connections` in `config/erd.php` to an explicit array of connection names. Only those names with a database or URL configured are offered; credentials are never sent to the browser. `package.json` builds frontend assets and does not configure database access. Database import reads schema metadata only. Supported Laravel native drivers (SQLite, MySQL/MariaDB, PostgreSQL and SQL Server). SQLite, PostgreSQL and MariaDB have been exercised against real databases. MySQL-specific differences and SQL Server still need validation.
 
 Snapshots contain tables, columns, primary/unique keys and foreign keys. Data, defaults, checks, views, routines, ordinary indexes, collations and referential actions are outside the diagram representation. Unsupported structures are reported. Editing a snapshot changes only the saved diagram, never the source tables or records. Diagram records themselves use the host application's configured storage database.
 
@@ -205,11 +205,23 @@ npm run build
 
 ### One-time database import
 
-In the Docker demo, open **Database → Use a one-time connection**. Choose PostgreSQL or MySQL/MariaDB and provide a host or IP reachable from the container, an optional port, and credentials. To discover databases, leave the database blank and choose **Browse databases**. PostgreSQL uses the `postgres` database for discovery by default. If the account cannot connect there, enter an accessible database before browsing.
+In Docker standalone mode, **Database** opens a dedicated one-time connection page. The diagram storage database is not offered as an import source. Choose PostgreSQL or MySQL/MariaDB, a reachable host/IP, port and database credentials. **Test connection** checks access; **Browse databases** lists up to 250 visible databases without creating a project. PostgreSQL uses `postgres` for discovery when the database is blank; enter an accessible database if your account cannot connect there. Enter a database and project name, then choose **Import schema**.
 
-PostgreSQL supports required TLS, hostname verification with a custom CA, and mutual TLS with a custom CA and client certificate/key. Use a hostname that matches the server certificate in the verification modes. The one-time MySQL/MariaDB connection currently supports unencrypted transport only. Use a restricted database account with metadata access. Imported diagrams store the source database name and schema metadata. Credentials and uploaded TLS materials are used only for the request.
+Both engines support verified TLS using the Docker system CA bundle, a custom PEM CA bundle, or mutual TLS with client certificate and unencrypted private key. Verification checks the server identity; use the hostname on the certificate. PostgreSQL also offers encryption without identity verification. Unencrypted transport is an explicit option with a warning. MySQL imports verify that TLS was actually negotiated before proceeding.
 
-Composer installations can enable this form with `ERD_AD_HOC_IMPORT=true` or the `erd.ad_hoc_import` configuration setting. Enable it only for a trusted administrative workspace, since it can connect to hosts reachable by the application. Use HTTPS when accessing the form remotely.
+The server discards credentials after each request. Uploaded PEM files (64 KB maximum each) are copied with `0600` permissions and deleted on success or failure; connections are purged. Credentials are not saved to diagrams, Laravel config, sessions, browser storage or application error messages. While working, the password stays in the form so testing, browsing and importing can use it again. **Clear form** or leaving the page removes it. Responses use `Cache-Control: no-store`. Imported diagrams contain schema metadata and the database name, never passwords or TLS materials.
+
+For AWS RDS/Aurora, use the endpoint and database username, paste a fresh IAM database authentication token as the password, and select custom CA with the relevant AWS CA bundle. Tokens are generated outside ERD4Dev, expire for new authentication after 15 minutes and must be used over TLS. See the [AWS IAM connection guide](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.IAMDBAuth.Connecting.html). This form does not fetch AWS Secrets Manager secrets, generate IAM tokens, open tunnels, or accept AWS account access keys. Retrieve secrets through your existing trusted tooling and supply only the resulting database credential. Private databases need network access from the container, for example through a VPN or host-managed tunnel.
+
+`ERD_AD_HOC_IMPORT=true` (or `erd.ad_hoc_import`) explicitly enables standalone mode. Composer installations leave it disabled and inherit the host configuration; enabling it switches their database import flow to one-time connections too. This is an administrative tool that can connect to hosts reachable by its server. Docker Compose binds to localhost and disables debug output. For remote use, put it behind HTTPS and authenticated access; outside `local`, the package requires the host's `erd.access` gate.
+
+The browser regression check exercises standalone navigation, both themes, widths from 320 to 1440 px, TLS field visibility and credential clearing:
+
+```bash
+node tests/browser/connection-import-check.mjs http://localhost:8080
+```
+
+Use `CHROME_BIN` for an existing Chromium binary. Optional `ERD_QA_COMPOSER_URL` also checks the package modal on a host with standalone mode disabled. For disposable database fixtures, set `ERD_QA_PG_HOST` and/or `ERD_QA_MYSQL_HOST`, `ERD_QA_PASSWORD`, and optionally `ERD_QA_CA` (a self-signed test CA PEM path). Fixtures must contain a `sample` database and a `customers` table. These tests create imported projects and expect test-only `postgres`/`root` accounts; never point them at a production workspace.
 
 ### Browser demo in Docker
 

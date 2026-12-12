@@ -7,3 +7,5 @@ demo/storage
 demo/blueprints
 .phpunit.cache
 __pycache__
+
+.codex-attachments

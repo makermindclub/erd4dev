@@ -14,7 +14,12 @@ final class DatabaseDiagramImporter
     public function connections(): array
     {
         $connections = [];
+        $allowed = config('erd.import_connections') ?? [config('database.default')];
         foreach (config('database.connections', []) as $name => $settings) {
+            if (! in_array($name, $allowed, true)
+                || (empty($settings['database']) && empty($settings['url']))) {
+                continue;
+            }
             if (in_array($settings['driver'] ?? '', ['sqlite', 'mysql', 'mariadb', 'pgsql', 'sqlsrv'], true)) {
                 $connections[$name] = $settings['driver'];
             }

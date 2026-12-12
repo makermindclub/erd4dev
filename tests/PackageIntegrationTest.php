@@ -47,6 +47,104 @@ class PackageIntegrationTest extends TestCase
         (require __DIR__.'/../database/migrations/2026_01_01_000000_create_erd_diagrams_table.php')->up();
     }
 
+    public function test_only_configured_connections_are_offered_and_can_be_restricted(): void
+    {
+        config(['database.connections' => ['testing' => config('database.connections.testing')]]);
+        config(['database.connections.empty' => ['driver' => 'mysql', 'database' => ''],
+            'database.connections.remote' => ['driver' => 'pgsql', 'database' => 'app', 'password' => 'private-canary']]);
+        $this->assertSame(['testing' => 'sqlite'], (new DatabaseDiagramImporter)->connections());
+        config(['erd.import_connections' => ['testing', 'empty', 'remote']]);
+        $this->assertSame(['testing' => 'sqlite', 'remote' => 'pgsql'], (new DatabaseDiagramImporter)->connections());
+        config(['erd.import_connections' => ['testing']]);
+        $this->assertSame(['testing' => 'sqlite'], (new DatabaseDiagramImporter)->connections());
+        $component = Livewire::test(ProjectDashboard::class)->call('toggleImport', 'database');
+        $component->assertSet('importConnection', 'testing')->assertDontSee('private-canary');
+        $component->set('importConnection', 'remote')->call('importDatabaseProject')
+            ->assertSet('importError', 'Select a connection configured in Laravel.');
+        $this->assertSame(0, Diagram::count());
+    }
+
+    public function test_standalone_import_is_opt_in_and_does_not_flash_secrets(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        $this->get('/erd/import/database')->assertNotFound();
+        config(['erd.ad_hoc_import' => true]);
+        $this->get('/erd/import/database')->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $this->postJson('/erd/import/database', ['password' => 'private-canary'])
+            ->assertUnprocessable()->assertDontSee('private-canary');
+        $this->assertEmpty(session()->getOldInput());
+    }
+
+    public function test_standalone_mode_does_not_offer_the_hosts_internal_database(): void
+    {
+        config(['erd.ad_hoc_import' => true]);
+        Livewire::test(ProjectDashboard::class)->call('toggleImport', 'database')
+            ->assertRedirect(route('erd.import.database'));
+        Livewire::test(ProjectDashboard::class)->set('importConnection', 'testing')
+            ->call('importDatabaseProject')->assertSet('importError', 'Use a one-time connection in standalone mode.');
+    }
+
+    public function test_one_time_connection_imports_metadata_without_retaining_credentials(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        $database = DB::connection('testing');
+        Schema::create('customers', fn ($table) => $table->id());
+        $manager = DB::partialMock();
+        $manager->shouldReceive('connectUsing')->once()->withArgs(function ($name, $settings) {
+            $this->assertSame('private-canary', $settings['password']);
+            $this->assertSame('verify-full', $settings['sslmode']);
+            $this->assertSame('/etc/ssl/certs/ca-certificates.crt', $settings['sslrootcert']);
+            return str_starts_with($name, 'erd_import_');
+        })->andReturn($database);
+        $this->postJson('/erd/import/database', [
+            'action' => 'import', 'driver' => 'pgsql', 'host' => 'db.example.com',
+            'username' => 'reader', 'password' => 'private-canary', 'database' => 'app',
+            'tls' => 'verify', 'name' => 'Imported database',
+        ])->assertOk()->assertJsonStructure(['redirect'])->assertDontSee('private-canary')
+            ->assertHeader('Cache-Control', 'no-store, private');
+        $diagram = Diagram::firstOrFail();
+        $this->assertContains('customers', array_column($diagram->data['tables'], 'name'));
+        $this->assertStringNotContainsString('private-canary', $diagram->toJson());
+        $this->assertEmpty(session()->getOldInput());
+    }
+
+    public function test_tls_material_is_private_and_deleted_even_after_connection_failure(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        $key = openssl_pkey_new(['private_key_bits' => 2048]);
+        $csr = openssl_csr_new(['commonName' => 'db.example.com'], $key);
+        openssl_x509_export(openssl_csr_sign($csr, null, $key, 1), $pem);
+        $path = null;
+        $manager = DB::partialMock();
+        $manager->shouldReceive('connectUsing')->once()->withArgs(function ($name, $settings) use (&$path) {
+            $path = $settings['sslrootcert'];
+            $this->assertSame(0600, fileperms($path) & 0777);
+            return true;
+        })->andThrow(new \RuntimeException('private-canary'));
+        $this->post('/erd/import/database', [
+            'action' => 'test', 'driver' => 'pgsql', 'host' => 'db.example.com',
+            'username' => 'reader', 'password' => 'private-canary', 'tls' => 'custom',
+            'ca' => \Illuminate\Http\UploadedFile::fake()->createWithContent('ca.pem', $pem),
+        ])->assertUnprocessable()->assertDontSee('private-canary');
+        $this->assertNotNull($path);
+        $this->assertFileDoesNotExist($path);
+        $this->assertEmpty(array_filter(array_keys(DB::getConnections()), fn ($name) => str_starts_with($name, 'erd_import_')));
+        $this->assertSame(0, Diagram::count());
+    }
+
+    public function test_one_time_connection_rejects_dsn_injection_and_missing_tls_material(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        $input = ['action' => 'test', 'driver' => 'pgsql', 'host' => 'db.example.com', 'username' => 'reader', 'tls' => 'verify'];
+        foreach ([['host' => 'db;sslmode=disable'], ['database' => "app';sslmode=disable"], ['port' => 65536], ['tls' => 'mutual']] as $invalid) {
+            $this->postJson('/erd/import/database', array_replace($input, $invalid))->assertUnprocessable();
+        }
+        $this->assertSame(0, Diagram::count());
+    }
+
     public function test_access_is_denied_until_host_grants_permission(): void
     {
         $this->get('/erd')->assertForbidden();
