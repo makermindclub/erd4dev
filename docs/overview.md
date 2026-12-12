@@ -1,8 +1,10 @@
 # ERD4Dev documentation
 
-ERD4Dev is a visual database modeling tool for Laravel. Use the guide to install it, understand the ER model and relational model, model a schema, import an existing structure, and generate outputs for review.
+ERD4Dev is a visual database modeling tool for Laravel. Use the guide to install it, understand the entity–relationship (ER) and relational models, model a schema, import an existing structure, and generate outputs for review.
 
 Choose a topic in the sidebar. Each topic is a separate Markdown file, so the documentation can grow without turning into one long page.
+
+Proposed by Peter Chen in 1976, the entity–relationship model has become the standard reference for conceptual data modeling in software engineering (CHEN, 1976).
 
 ## Choose a path
 
