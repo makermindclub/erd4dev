@@ -27,8 +27,8 @@
 
         </script>
 
-        <link rel="stylesheet" href="{{ route('erd.assets', ['file' => 'erd.css']) }}">
-        <script src="{{ route('erd.assets', ['file' => 'erd.js']) }}"></script>
+        <link rel="stylesheet" href="{{ route('erd.assets', ['file' => 'erd.css', 'v' => \Makermind\Erd4dev\Http\Controllers\AssetController::version('erd.css')]) }}">
+        <script src="{{ route('erd.assets', ['file' => 'erd.js', 'v' => \Makermind\Erd4dev\Http\Controllers\AssetController::version('erd.js')]) }}"></script>
 
         @livewireStyles
     </head>

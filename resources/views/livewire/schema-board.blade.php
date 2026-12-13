@@ -53,7 +53,7 @@
     <div class="relative min-h-0 flex-1 overflow-hidden">
 
         {{-- wire:ignore protects AlpineFlow DOM. Server state reaches it through WireFlow commands, without :sync. --}}
-        <x-flow
+        <x-erd-flow
             wire:ignore
             :nodes="$nodes"
             :edges="$edges"
@@ -396,7 +396,7 @@
                 </template>
             </div>
 
-        </x-flow>
+        </x-erd-flow>
     </div>
 
 

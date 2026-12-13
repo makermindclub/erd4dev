@@ -104,15 +104,18 @@
 
                 @if ($importFormat === 'database')
                     <p>Import an editable schema snapshot from a configured Laravel connection. Only metadata is read; editing the board does not change the source database.</p>
-                    <label class="er-import-field">
-                        <span>Project connection</span>
-                        <select wire:model="importConnection" class="rounded-lg border p-2 dark:bg-slate-900">
-                            <option value="">Select a connection</option>
-                            @foreach ($this->databaseConnections as $name => $driver)
-                                <option wire:key="connection-{{ $name }}" value="{{ $name }}">{{ $name }} ({{ $driver }})</option>
-                            @endforeach
-                        </select>
-                    </label>
+                    <div class="er-configured-connections" aria-label="Project connections">
+                        @forelse ($this->databaseConnections as $name => $driver)
+                            <label class="er-configured-connection" wire:key="connection-{{ $name }}">
+                                @if (count($this->databaseConnections) > 1)
+                                    <input type="radio" wire:model="importConnection" value="{{ $name }}">
+                                @endif
+                                <span><strong>{{ $name }}</strong><small>{{ $driver }} · Laravel configuration</small></span>
+                            </label>
+                        @empty
+                            <p role="status">No database connections are configured. Set up config/database.php in your Laravel application.</p>
+                        @endforelse
+                    </div>
                     <label class="er-import-toggle">
                         <input type="checkbox" wire:model="hideLaravelTablesOnImport" class="er-import-checkbox">
                         <span>
@@ -120,7 +123,7 @@
                             <small>Keep application tables and hide framework tables such as cache, jobs, and sessions. The users table is always included.</small>
                         </span>
                     </label>
-                    <p>Configure the connection and credentials in your Laravel project before importing.</p>
+                    <p>Credentials and TLS settings come from your Laravel application and are never included in this form.</p>
                 @elseif ($importFormat === 'sql')
                     <p>Tables, columns and keys are imported as an editable relational model. Data, routines, defaults, checks and generated expressions are omitted. Single and composite PRIMARY, UNIQUE and FOREIGN keys are recognized in CREATE TABLE and ALTER TABLE statements; UNIQUE indexes are also imported.</p>
                     <label class="er-import-drop">

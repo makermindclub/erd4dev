@@ -1,0 +1,55 @@
+.er-connect { padding-bottom: 64px; }
+.er-connect-shell { width: min(1120px, calc(100% - 64px)); margin: auto; }
+.er-connect-nav { display: flex; justify-content: space-between; align-items: center; min-height: 80px; border-bottom: 1px solid var(--dash-line); font-size: 13px; }
+.er-connect a { color: var(--dash-accent); text-decoration: none; }
+.er-connect button, .er-connect-picker button { min-height: 42px; padding: 10px 16px; border: 1px solid var(--dash-line); border-radius: 8px; background: var(--dash-panel); color: var(--dash-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.er-connect button:hover, .er-connect-picker button:hover { border-color: var(--dash-accent); }
+.er-connect-header { padding: 54px 0 38px; }
+.er-connect-header h1 { font-size: clamp(36px, 5vw, 58px); line-height: 1.08; font-weight: 750; letter-spacing: -.055em; }
+.er-connect-header h1 span { color: var(--dash-accent); }
+.er-connect-header > p:last-child { max-width: 660px; margin-top: 20px; color: var(--dash-muted); font-size: 15px; line-height: 1.8; }
+.er-connect-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 36px; align-items: start; }
+.er-connect-card { min-width: 0; padding: 30px; border: 1px solid var(--dash-line); border-radius: 16px; background: var(--dash-panel); box-shadow: 0 12px 50px #00000005; }
+.er-connect-section { min-width: 0; padding: 0 0 28px; margin: 0 0 28px; border-bottom: 1px solid var(--dash-line); }
+.er-connect-section legend { display: flex; gap: 12px; align-items: center; margin-bottom: 18px; font-size: 16px; font-weight: 650; letter-spacing: -.02em; }
+.er-connect-section legend > span { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--dash-soft); color: var(--dash-accent); font-size: 11px; letter-spacing: 0; }
+.er-connect-section > p { color: var(--dash-muted); font-size: 13px; line-height: 1.7; margin-bottom: 20px; }
+.er-connect-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+.er-connect-wide { grid-column: 1 / -1; }
+.er-connect-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; color: var(--dash-text); font-size: 13px; font-weight: 600; }
+.er-connect-field input, .er-connect-field select { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--dash-line); border-radius: 8px; padding: 11px 12px; background: var(--dash-bg); color: var(--dash-text); font: inherit; font-size: 14px; font-weight: 400; color-scheme: light; }
+.dark .er-connect-field input, .dark .er-connect-field select { color-scheme: dark; }
+.er-connect-field input:focus, .er-connect-field select:focus { outline: 2px solid var(--dash-accent); outline-offset: 2px; }
+.er-connect-field small, .er-connect-toggle small { display: block; color: var(--dash-muted); font-size: 12px; line-height: 1.65; font-weight: 400; }
+.er-connect-field input[type=file] { font-size: 12px; padding: 10px; }
+.er-connect-field input::file-selector-button { margin-right: 10px; color: var(--dash-accent); font-weight: 600; }
+.er-connect-tools { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.er-connect-toggle { display: flex; gap: 12px; align-items: start; margin-top: 20px; font-size: 13px; cursor: pointer; }
+.er-connect-toggle input { margin-top: 4px; width: 16px; height: 16px; accent-color: var(--dash-accent); flex-shrink: 0; }
+.er-connect-toggle strong { display: block; margin-bottom: 5px; font-weight: 600; }
+.er-connect-actions { display: flex; justify-content: space-between; gap: 12px; }
+.er-connect button.er-connect-primary, .er-connect-picker button.er-connect-primary { color: #fff; background: #5057d5; border-color: #5057d5; }
+.er-connect-aside { display: grid; gap: 28px; padding-top: 8px; }
+.er-connect-aside > div { padding-bottom: 28px; border-bottom: 1px solid var(--dash-line); }
+.er-connect-aside h2 { font-size: 16px; line-height: 1.5; font-weight: 650; margin-bottom: 12px; }
+.er-connect-aside p { color: var(--dash-muted); font-size: 13px; line-height: 1.85; margin-top: 12px; }
+.er-connect-aside a { display: inline-block; margin-top: 14px; font-size: 12px; }
+.er-connect-badge { display: inline-block; padding: 6px 8px; border: 1px solid var(--dash-line); border-radius: 5px; margin-bottom: 16px; font-size: 9px; font-weight: 700; letter-spacing: .1em; color: var(--dash-accent); }
+.er-connect-status { padding: 14px; margin-bottom: 20px; border: 1px solid var(--dash-line); border-radius: 8px; color: var(--dash-muted); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.er-connect-status[data-state=error], .er-connect-section > .er-connect-warning { color: #b45309; background: #f59e0b0d; }
+.dark .er-connect-status[data-state=error], .dark .er-connect-section > .er-connect-warning { color: #fbbf24; }
+.er-connect-status[data-state=success] { color: var(--dash-accent); }
+.er-connect-section > .er-connect-warning { padding: 12px; border-radius: 8px; margin: 14px 0; }
+.er-connect [hidden] { display: none !important; }
+.er-connect-picker { position: fixed; inset: 0; margin: auto; width: min(480px, calc(100% - 32px)); padding: 28px; border: 1px solid var(--dash-line); border-radius: 14px; background: var(--dash-panel); color: var(--dash-text); }
+.er-connect-picker::backdrop { background: #0009; backdrop-filter: blur(4px); }
+.er-connect-picker h2 { font-size: 20px; font-weight: 700; }
+.er-connect-picker p { margin: 12px 0 20px; color: var(--dash-muted); font-size: 13px; }
+.er-connect-picker .er-connect-actions { margin-top: 24px; }
+.er-configured-connections { display: grid; gap: 8px; }
+.er-configured-connection { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid #8884; border-radius: 8px; cursor: pointer; }
+.er-configured-connection:has(:checked) { border-color: #818cf8; background: #818cf80d; }
+.er-configured-connection input { accent-color: #6366f1; }
+.er-configured-connection small { display: block; margin-top: 3px; font-size: 12px; opacity: .7; }
+@media (max-width: 850px) { .er-connect-layout { grid-template-columns: minmax(0, 1fr); } .er-connect-aside { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; } }
+@media (max-width: 600px) { .er-connect-shell { width: calc(100% - 32px); } .er-connect-header { padding-top: 36px; } .er-connect-card { padding: 20px 16px; } .er-connect-grid, .er-connect-aside { grid-template-columns: minmax(0, 1fr); } .er-connect-actions { flex-wrap: wrap; } .er-connect-section legend { font-size: 15px; } }

@@ -1,4 +1,7 @@
-// Capture the same AlpineFlow DOM used by both editors, including its nodes and edges.
+import { refreshRelationalConnections } from './relational-connections';
+import { rasterizeRelationalImage } from './export-relational-image';
+
+// Capture a copy of the AlpineFlow DOM used by both editors.
 // The full-diagram scope fits every node while preserving their relative positions.
 const exporting = new WeakSet();
 const EXPORT_SCALE = 2;
@@ -46,6 +49,68 @@ async function asJpeg(pngUrl, background) {
     return canvas.toDataURL('image/jpeg', 0.95);
 }
 
+function captureLargeRelationalBoard(container, flow, options) {
+    const bounds = container.getBoundingClientRect();
+    const staging = document.createElement('div');
+    Object.assign(staging.style, {
+        position: 'fixed', left: '-100000px', top: '0',
+        width: `${bounds.width}px`, height: `${bounds.height}px`,
+        pointerEvents: 'none',
+    });
+    staging.inert = true;
+    staging.setAttribute('aria-hidden', 'true');
+    const copy = container.cloneNode(true);
+    copy.removeAttribute('x-data');
+    const sourceSelects = container.querySelectorAll('select');
+    copy.querySelectorAll('select').forEach((select, index) => {
+        // The image only shows the chosen value. Avoid copying every option
+        // through the SVG serializer for each column's data type selector.
+        const chosen = select.options[sourceSelects[index].selectedIndex];
+        if (chosen) select.replaceChildren(chosen);
+    });
+    copy.querySelectorAll('template').forEach(template => template.remove());
+    const nodes = flow.nodes;
+    for (const node of copy.querySelectorAll('[data-flow-node-id]')) {
+        if (!flow.getNode(node.dataset.flowNodeId)?.hidden && node.style.display === 'none') {
+            node.style.removeProperty('display');
+        }
+    }
+    const edgePaths = new Map();
+    for (const group of copy.querySelectorAll('.flow-edge-svg > [data-flow-edge-id]')) {
+        const id = group.dataset.flowEdgeId;
+        if (flow._culledEdgeIds?.has(id)) group.parentElement.style.removeProperty('display');
+        edgePaths.set(id, group.querySelector('path:nth-child(2)'));
+    }
+
+    staging.append(copy);
+    // The clone is for rendering only. Do not initialize its Alpine directives.
+    const mutate = window.Alpine.mutateDom;
+    mutate(() => container.after(staging));
+    try {
+        const camera = flow._viewportLive ?? flow.viewport;
+        refreshRelationalConnections(copy, {
+            edges: flow.edges, viewport: camera, getEdgePathElement: id => edgePaths.get(id),
+        });
+        return rasterizeRelationalImage(copy, nodes, edgePaths, camera, options);
+    } finally {
+        mutate(() => staging.remove());
+    }
+}
+
+async function captureBoard(container, flow, options) {
+    if (flow._cullingWasActive && container.closest('.relational-board')) {
+        return captureLargeRelationalBoard(container, flow, options);
+    }
+    // An unbound wire: attribute makes WireFlow's serialized SVG invalid.
+    const wireIgnore = container.getAttribute('wire:ignore');
+    if (wireIgnore !== null) container.removeAttribute('wire:ignore');
+    try {
+        return await flow.toImage(options);
+    } finally {
+        if (wireIgnore !== null) container.setAttribute('wire:ignore', wireIgnore);
+    }
+}
+
 window.exportBoardImage = async (button, format) => {
     const board = button.closest('.er-board, .relational-board');
     const container = board?.querySelector('.flow-container');
@@ -56,21 +121,15 @@ window.exportBoardImage = async (button, format) => {
         return;
     }
     if (exporting.has(container)) return;
+    if (container.querySelector('[data-erd-rendering="true"]')) {
+        window.alert('Wait for the diagram to finish loading before exporting.');
+        return;
+    }
     exporting.add(container);
 
     try {
         const background = getComputedStyle(container).getPropertyValue('--flow-bg-color').trim() || '#ffffff';
-        // AlpineFlow serializes the DOM as SVG. An unbound `wire:` attribute
-        // makes that SVG invalid, so keep Livewire's directive off only while
-        // the library captures the canvas and restore it immediately afterward.
-        const wireIgnore = container.getAttribute('wire:ignore');
-        if (wireIgnore !== null) container.removeAttribute('wire:ignore');
-        let png;
-        try {
-            png = await flow.toImage({ scope: 'all', background, ...exportImageSize(flow.nodes) });
-        } finally {
-            if (wireIgnore !== null) container.setAttribute('wire:ignore', wireIgnore);
-        }
+        const png = await captureBoard(container, flow, { scope: 'all', background, ...exportImageSize(flow.nodes) });
         const image = format === 'jpg' ? await asJpeg(png, background) : png;
         const name = (button.dataset.exportName || 'diagram')
             .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')

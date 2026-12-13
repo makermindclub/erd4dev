@@ -10,7 +10,7 @@
         "illuminate/routing": "^12.0",
         "illuminate/view": "^12.0",
         "livewire/livewire": "^4.3",
-        "getartisanflow/wireflow": "^0.1.2@alpha",
+        "getartisanflow/wireflow": "0.2.4-alpha",
         "laravel-shift/blueprint": "^2.13",
         "symfony/yaml": "^7.2"
     },
@@ -45,5 +45,8 @@
         "source": "https://github.com/makermindclub/erd4dev"
     },
     "minimum-stability": "alpha",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "suggest": {
+        "yajra/laravel-oci8": "Required for Oracle connections in a Laravel host (use ^12.11.3 with Laravel 12 and enable OCI8)."
+    }
 }
