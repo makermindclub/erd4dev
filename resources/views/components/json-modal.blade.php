@@ -12,7 +12,7 @@
             <strong>{{ $title }}</strong>
             <button type="button" @click="$wire.showJson = false" aria-label="Close JSON">✕</button>
         </header>
-        <pre x-ref="jsonBox">{{ $this->jsonPreview }}</pre>
+        <pre x-ref="jsonBox">{{ $this->showJson ? $this->jsonPreview : '' }}</pre>
         <div class="rel-modal-actions">
             <button type="button" @click="copyJson().then(() => showNotice('JSON copied.')).catch(() => showNotice('Could not copy JSON.', 'warning'))">Copy</button>
             <button type="button" wire:click="downloadJson" wire:loading.attr="disabled"

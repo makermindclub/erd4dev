@@ -46,6 +46,7 @@ final class RelationalTableNodeProjector
             'dimensions' => self::dimensions($table, $editable, $mode),
             'data' => [
                 'viewMode' => $mode,
+                'relatedTables' => $table['relatedTables'] ?? [],
                 'relationshipColumns' => $table['relationshipColumns'] ?? [],
                 'incidentCount' => $table['incidentCount'] ?? 0,
                 'visibleColumns' => self::visibleColumns($table, $mode),

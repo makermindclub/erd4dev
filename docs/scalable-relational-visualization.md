@@ -44,8 +44,8 @@ Browser URLs are local disposable fixtures; IDs vary between installations. Impo
 
 Results:
 
-- PHP: 63 tests, 152,468 assertions.
-- JavaScript: 46 tests; the new pure router/view modules have over 80% measured line coverage. PHP coverage instrumentation is not installed on this host.
+- PHP: 70 tests, 152,525 assertions.
+- JavaScript: 49 tests; the new pure router/view modules have over 80% measured line coverage. PHP coverage instrumentation is not installed on this host.
 - All 16 source/target handle combinations produce finite orthogonal paths and explicit terminal segments.
 - The reported crowded-port case has a dedicated geometric regression test.
 - Mixed modes, deterministic Arrange, keyboard inspection, persisted preferences, semantic overrides and grouping passed in Chromium through Compose.
@@ -73,3 +73,23 @@ Parallel references share a consistent corridor. Stacked references prefer a bor
 Group and self-reference captions are compact (`N:1 ×2`); full names and individual references remain available through hover/focus inspection. Optional names on individual edges fall back to cardinality when necessary to avoid covering tables. Caption placement checks table and other caption bounds. Self-loop labels stay outside the loop. Export uses the same dedicated caption layer.
 
 `tests/browser/relational-stability-check.mjs` reproduces Keys Only with grouping and column names enabled. It instruments every SVG path write across repeated pan, zoom and fast redraw, asserts zero replacement paths, checks model-space caption stability, and checks that no caption overlaps a table. Results are in `relational-stability-check.json`.
+
+## Focused canvas and relationship inspection
+
+Database import can browse accessible databases on an allowed configured connection, then list table names before importing. The standalone connection form offers the same table selection after testing the supplied credentials. Both paths accept an initial table subset and an optional named group. Table lists honor the Laravel-table import filter. Names and identifiers are validated against the selected database; connection credentials remain server-side or in the existing one-time form.
+
+The full metadata snapshot is still imported once and stored on the server. This does not reduce the initial schema read. `diagram.data.visualization.canvas.tableIds` stores the visible subset (`null` or absent means all); `groups` stores named selections. The board restores its complete authoritative snapshot during hydration, then projects only selected tables and internal foreign keys into rendered nodes, Livewire properties and snapshots. The catalog contains table names, IDs and column counts. The hidden JSON modal is rendered lazily to avoid accidentally embedding every column into the initial HTML.
+
+Incoming and outgoing references to unselected neighbors produce lightweight pending connectors. Click or drag to reveal a neighbor; only a direct neighbor of a loaded table can be revealed through that action. Expansion is idempotent, persists the selection and searches for collision-free space without moving current tables. Each revealed table exposes its own waiting neighbors. The table picker can change the subset and save/reuse named groups. Arrange affects the selected tables only. Structural edits, SQL, JSON and Blueprint generation retain the complete model; existing Laravel-table filters still apply. Revealing reads the stored schema snapshot and never needs saved database credentials.
+
+Inspection waits 220ms before opening, tolerates 120ms gaps, and anchors the card without a pointermove listener. Moving between a relationship path and its caption retains the same inspection. Clicking pins a closeable card at the canvas corner; Escape or a canvas selection change clears it. Selection uses restrained borders and column accents rather than a strong glow. Cleanup removes timers and listeners using the registered Flow instance.
+
+Additional validation:
+
+```sh
+node tests/browser/import-table-selection-check.mjs http://127.0.0.1:18080
+node tests/browser/focused-canvas-check.mjs http://127.0.0.1:18080/erd/boards/relational/14
+node tests/browser/relational-stability-check.mjs http://127.0.0.1:18080/erd/boards/relational/7
+```
+
+The focused fixture must start with `users` alone selected from `tests/Fixtures/scalable-visualization.sql`. Browser checks cover one-time import with a subset, waiting references, click and drag expansion, drag-preview coordinates, unchanged existing positions, stationary hover, pinned details, keyboard dismissal, light/dark themes, saved groups after reload and zero browser errors. Server regressions check that unloaded column metadata stays out of HTML/snapshots, edits preserve unloaded tables, visible-edge deletion targets the correct FK, complete exports remain available, and configured database names reject DSN fragments. The existing connection form and pan/zoom stability checks also passed in local Compose.

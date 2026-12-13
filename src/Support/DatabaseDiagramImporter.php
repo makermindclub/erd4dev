@@ -30,12 +30,65 @@ final class DatabaseDiagramImporter
         return $connections;
     }
 
-    public function import(string $connection): array
+    public function import(string $connection, ?string $database = null): array
     {
-        if (! array_key_exists($connection, $this->connections())) {
-            throw new InvalidArgumentException('Select a connection configured in Laravel.');
+        return $this->usingDatabase($connection, $database, fn ($db) => $this->importConnection($db, $connection));
+    }
+
+    public function databases(string $connection): array
+    {
+        $this->assertConnection($connection);
+        $db = $this->read(fn () => DB::connection($connection));
+        $driver = $db->getDriverName();
+        if (in_array($driver, ['sqlite', 'oracle'], true)) return [];
+        $sql = match ($driver) {
+            'pgsql' => "select datname as name from pg_database where datallowconn and not datistemplate and has_database_privilege(datname, 'CONNECT') order by datname limit 250",
+            'sqlsrv' => 'select top (250) name from sys.databases where state = 0 and HAS_DBACCESS(name) = 1 order by name',
+            default => 'select schema_name as name from information_schema.schemata order by schema_name limit 250',
+        };
+        return array_column($this->read(fn () => $db->select($sql)), 'name');
+    }
+
+    public function catalog(string $connection, ?string $database = null): array
+    {
+        return $this->usingDatabase($connection, $database, fn ($db) => $this->catalogConnection($db));
+    }
+
+    public function catalogConnection(Connection $database): array
+    {
+        $driver = $database->getDriverName();
+        $schema = $this->read(fn () => $driver === 'oracle' ? new OracleSchemaReader($database) : $database->getSchemaBuilder());
+        $namespace = in_array($driver, ['mysql', 'mariadb'], true) ? $database->getDatabaseName() : null;
+        $tables = $this->read(fn () => $schema->getTables($namespace));
+        if (count($tables) > 250) throw new InvalidArgumentException('Limit: 250 tables per import.');
+        $names = [];
+        foreach ($tables as $table) {
+            $qualified = $table['schema_qualified_name'] ?? $table['name'];
+            $names[] = in_array($table['schema'] ?? null, [null, 'main', 'public', 'dbo'], true)
+                || in_array($driver, ['mysql', 'mariadb', 'oracle'], true) ? $table['name'] : $qualified;
         }
-        return $this->importConnection($this->read(fn () => DB::connection($connection)), $connection);
+        sort($names, SORT_STRING);
+        return $names;
+    }
+
+    private function assertConnection(string $connection): void
+    {
+        if (!array_key_exists($connection, $this->connections())) throw new InvalidArgumentException('Select a connection configured in Laravel.');
+    }
+
+    private function usingDatabase(string $connection, ?string $database, callable $operation): array
+    {
+        $this->assertConnection($connection);
+        if ($database !== null && $database !== '' && (strlen($database) > 128 || str_contains($database, "'") || preg_match('/[;\\\\\x00-\x1f]/', $database))) {
+            throw new InvalidArgumentException('Choose a valid database name from this connection.');
+        }
+        $db = $this->read(fn () => DB::connection($connection));
+        if ($database === null || $database === '' || $database === $db->getDatabaseName()) return $operation($db);
+        if (!in_array($database, $this->databases($connection), true)) throw new InvalidArgumentException('Choose an accessible database from this connection.');
+        $config = $db->getConfig(); unset($config['url'], $config['name']); $config['database'] = $database;
+        $temporary = 'erd_catalog_'.bin2hex(random_bytes(12));
+        try { return $operation($this->read(fn () => DB::connectUsing($temporary, $config))); }
+        finally { DB::purge($temporary); }
     }
 
     public function importConnection(Connection $database, string $connection): array

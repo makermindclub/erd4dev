@@ -108,7 +108,7 @@
                         @forelse ($this->databaseConnections as $name => $driver)
                             <label class="er-configured-connection" wire:key="connection-{{ $name }}">
                                 @if (count($this->databaseConnections) > 1)
-                                    <input type="radio" wire:model="importConnection" value="{{ $name }}">
+                                    <input type="radio" wire:model.live="importConnection" value="{{ $name }}">
                                 @endif
                                 <span><strong>{{ $name }}</strong><small>{{ $driver }} · Laravel configuration</small></span>
                             </label>
@@ -123,6 +123,28 @@
                             <small>Keep application tables and hide framework tables such as cache, jobs, and sessions. The users table is always included.</small>
                         </span>
                     </label>
+                    <div class="er-import-database-scope">
+                        <button type="button" wire:click="browseImportDatabases" wire:loading.attr="disabled">Browse databases</button>
+                        @if ($importDatabases)
+                            <label class="er-import-field"><span>Database</span><select wire:model.live="importDatabase" aria-label="Database to import"><option value="">Configured database</option>
+                                @foreach ($importDatabases as $database)<option wire:key="import-db-{{ md5($database) }}" value="{{ $database }}">{{ $database }}</option>@endforeach
+                            </select></label>
+                        @endif
+                        <button type="button" wire:click="browseImportTables" wire:loading.attr="disabled">Choose tables</button>
+                        @if ($importTableCatalog)
+                            <div x-data="{ tableSearch: '' }">
+                                <label class="er-import-field"><span>Find tables</span><input type="search" x-model="tableSearch" aria-label="Find database tables"></label>
+                                <div class="rel-picker-tools"><button type="button" @click="$wire.importTables = @js($importTableCatalog)">Select all</button><button type="button" @click="$wire.importTables = []">Clear</button><span x-text="$wire.importTables.length + ' selected'"></span></div>
+                                <div class="rel-table-options">
+                                    @foreach ($importTableCatalog as $table)
+                                        <label wire:key="import-table-{{ md5($table) }}" data-table-name="{{ $table }}" x-show="$el.dataset.tableName.toLowerCase().includes(tableSearch.toLowerCase())"><input type="checkbox" wire:model="importTables" value="{{ $table }}"><span>{{ $table }}</span></label>
+                                    @endforeach
+                                </div>
+                                <label class="er-import-field"><span>Group name (optional)</span><input wire:model="importGroupName" maxlength="60" aria-label="Initial table group name"></label>
+                                <p>Only the selected tables open on the canvas. Reveal their related tables later; the complete schema snapshot is preserved on the server.</p>
+                            </div>
+                        @endif
+                    </div>
                     <p>Credentials and TLS settings come from your Laravel application and are never included in this form.</p>
                 @elseif ($importFormat === 'sql')
                     <p>Tables, columns and keys are imported as an editable relational model. Data, routines, defaults, checks and generated expressions are omitted. Single and composite PRIMARY, UNIQUE and FOREIGN keys are recognized in CREATE TABLE and ALTER TABLE statements; UNIQUE indexes are also imported.</p>

@@ -486,3 +486,45 @@ html:not(.dark) .rel-relationship-tooltip { color: #0f172a; background: #fff; }
     cursor: default;
 }
 html:not(.dark) .erd-relational-label { background: rgb(255 255 255 / 96%); color: #0e7490; }
+
+/* Calm, stationary relationship inspection. Hover never steals the pointer. */
+.rel-relationship-tooltip { width: min(330px, calc(100vw - 24px)); max-height: min(360px, 60vh); padding: 0; border-color: #475569; border-radius: 12px; box-shadow: 0 12px 36px #0003; pointer-events: none; white-space: normal; }
+.rel-relationship-tooltip[hidden] { display: none !important; }
+.rel-relationship-tooltip[data-pinned="true"] { pointer-events: auto; }
+.rel-relationship-tooltip header { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 12px 14px 9px; border-bottom: 1px solid #47556966; }
+.rel-relationship-tooltip header strong { font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.rel-relationship-tooltip header button { flex: none; width: 24px; height: 24px; color: #94a3b8; border-radius: 4px; }
+.rel-inspection-body { max-height: 180px; overflow: auto; padding: 10px 14px; }
+.rel-inspection-body p { padding: 3px 0; color: #b8c6d9; font-size: 11px; }
+.rel-relationship-tooltip footer { border-top: 1px solid #47556944; padding: 9px 14px; color: #94a3b8; font-size: 10px; }
+.rel-dependency-active .rel-node { border-color: #829ab7; box-shadow: 0 0 0 1px #829ab733, 0 12px 28px #0002; }
+.rel-column-active { background: #829ab710; outline: 0; box-shadow: inset 2px 0 #829ab7; }
+.relational-board .flow-edge-selected path:nth-child(2), .rel-relationship-selected path:nth-child(2) { stroke: #8ab5cc; stroke-width: 1.9; filter: none; }
+html:not(.dark) .rel-inspection-body p { color: #475569; }
+html:not(.dark) .rel-dependency-active .rel-node { border-color: #64849d; box-shadow: 0 0 0 1px #64849d22, 0 8px 20px #0001; }
+.rel-picker-search { display: grid; gap: 6px; font-size: 12px; margin: 14px 0; }
+.rel-picker-search input, .rel-save-table-group input { min-width: 0; border: 1px solid #64748b66; background: transparent; border-radius: 7px; padding: 8px 10px; }
+.rel-picker-tools, .rel-canvas-groups, .rel-save-table-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; font-size: 11px; }
+.rel-picker-tools button, .rel-canvas-groups button, .rel-save-table-group button { border: 1px solid #64748b66; border-radius: 6px; padding: 6px 9px; }
+.rel-picker-tools span { margin-left: auto; color: #94a3b8; }
+.rel-save-table-group input { flex: 1; }
+.rel-table-options { display: grid; gap: 4px; max-height: 35vh; overflow: auto; }
+.rel-table-options label { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+.rel-table-options label:has(:checked) { background: #829ab712; }
+.rel-table-options small { margin-left: auto; color: #94a3b8; font-size: 10px; }
+.rel-related-tables { position: absolute; top: 100%; right: 8px; z-index: 10; padding-top: 7px; }
+.rel-related-toggle { display: flex; align-items: center; gap: 5px; border: 1px dashed #64748b88; border-radius: 7px; padding: 5px 8px; background: #111c2d; color: #b7c9dd; font-size: 10px; }
+.rel-related-toggle > span:first-child { color: #8cb8cb; }
+.rel-related-hint { opacity: .6; }
+.rel-related-menu { position: absolute; top: 100%; right: 0; width: 250px; padding: 6px; border: 1px solid #475569; border-radius: 9px; background: #111c2d; box-shadow: 0 12px 30px #0003; }
+.rel-related-menu p { padding: 6px; font-size: 10px; color: #94a3b8; }
+.rel-related-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 6px; border-radius: 5px; font-size: 11px; text-align: left; touch-action: none; }
+.rel-related-menu button:hover { background: #829ab71a; }
+.rel-related-menu button small { margin-left: auto; color: #94a3b8; font-size: 9px; }
+.rel-related-menu button:disabled { opacity: .5; }
+.rel-related-ghost { position: absolute; display: grid; place-items: center; gap: 3px; width: 380px; height: 96px; border: 1px dashed #829ab7; border-radius: 12px; background: #1e293b88; color: #d5e0ec; pointer-events: none; font-size: 13px; }
+.rel-related-ghost small { font-size: 10px; }
+html:not(.dark) .rel-related-toggle, html:not(.dark) .rel-related-menu { background: #fff; color: #475569; border-color: #94a3b8; }
+html:not(.dark) .rel-related-ghost { color: #334155; background: #f1f5f9bb; }
+.rel-table-options label > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rel-inspection-body p { overflow-wrap: anywhere; }

@@ -65,8 +65,21 @@
                         <label class="er-connect-field" data-tls="mutual">Client private key (PEM) <input name="key" type="file" accept=".pem,.key"><small>Upload an unencrypted PEM key.</small></label>
                     </div>
                 </fieldset>
+                <fieldset class="er-connect-section" id="erd-table-selection">
+                    <legend><span id="erd-tables-step">03</span> Tables on your canvas</legend>
+                    <p>Open the whole schema, or start with a few tables and reveal their neighbors later. The complete schema snapshot stays on the server; only selected tables are sent to the canvas.</p>
+                    <label class="er-connect-toggle"><input type="radio" name="table_scope" value="all" checked><span>All tables</span></label>
+                    <label class="er-connect-toggle"><input type="radio" name="table_scope" value="selected"><span>Choose tables or a group</span></label>
+                    <div class="er-connect-tools"><button type="submit" value="tables">Load table list</button><span id="erd-table-count" role="status"></span></div>
+                    <div id="erd-table-picker" hidden>
+                        <label class="er-connect-field">Find tables<input type="search" id="erd-table-search" placeholder="Search by name or prefix"></label>
+                        <div class="er-connect-tools"><button type="button" id="erd-table-select-matches">Select matches</button><button type="button" id="erd-table-clear">Clear selection</button></div>
+                        <div id="erd-table-options" class="rel-table-options"></div>
+                        <label class="er-connect-field">Group name (optional)<input name="table_group_name" maxlength="60" placeholder="E.g. People and organizations"></label>
+                    </div>
+                </fieldset>
                 <fieldset class="er-connect-section">
-                    <legend><span id="erd-project-step">03</span> Your imported project</legend>
+                    <legend><span id="erd-project-step">04</span> Your imported project</legend>
                     <label class="er-connect-field">Project name <input name="name" maxlength="120" placeholder="E.g. application schema"></label>
                     <label class="er-connect-toggle"><input type="checkbox" name="hide_laravel" value="1" checked><span><strong>Hide Laravel internal tables</strong><small>Keep application tables, including users. Omit cache, jobs and sessions.</small></span></label>
                 </fieldset>
@@ -122,7 +135,8 @@
         document.querySelector('#erd-browse-databases').hidden = sqlite || oracle;
         document.querySelector('#erd-oracle-help').hidden = !oracle;
         document.querySelector('#erd-database-label').textContent = oracle ? 'Service name / PDB' : 'Database';
-        document.querySelector('#erd-project-step').textContent = sqlite ? '02' : '03';
+        document.querySelector('#erd-tables-step').textContent = sqlite ? '02' : '03';
+        document.querySelector('#erd-project-step').textContent = sqlite ? '03' : '04';
         const security = document.querySelector('#erd-security-section');
         security.hidden = sqlite;
         security.disabled = sqlite;
@@ -143,7 +157,32 @@
         warning.hidden = sqlite || !['disabled', 'require'].includes(tls.value);
         warning.textContent = tls.value === 'disabled' ? 'Credentials and metadata will travel without encryption. Use only on a trusted local network.' : 'Traffic is encrypted, but the server identity is not verified.';
     };
-    const clear = () => { form.reset(); status.hidden = true; updateTls(); };
+    const tablePicker = document.querySelector('#erd-table-picker');
+    const tableOptions = document.querySelector('#erd-table-options');
+    const tableSearch = document.querySelector('#erd-table-search');
+    const tableCount = document.querySelector('#erd-table-count');
+    const countTables = () => {
+        const total = tableOptions.querySelectorAll('input').length;
+        const count = tableOptions.querySelectorAll('input:checked').length;
+        tableCount.textContent = total ? `${count} of ${total} selected` : '';
+    };
+    const resetTables = () => { tableOptions.replaceChildren(); tablePicker.hidden = true; tableSearch.value = ''; tableCount.textContent = ''; };
+    const renderTables = names => {
+        resetTables();
+        for (const name of names) {
+            const label = document.createElement('label'); label.dataset.tableName = name;
+            const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.name = 'tables[]'; checkbox.value = name;
+            const title = document.createElement('span'); title.textContent = name;
+            label.append(checkbox, title); tableOptions.append(label);
+        }
+        tablePicker.hidden = false; form.querySelector('[name=table_scope][value=selected]').checked = true; countTables();
+    };
+    tableOptions.addEventListener('change', countTables);
+    tableSearch.addEventListener('input', () => { for (const label of tableOptions.children) label.hidden = !label.dataset.tableName.toLowerCase().includes(tableSearch.value.toLowerCase()); });
+    document.querySelector('#erd-table-select-matches').addEventListener('click', () => { for (const label of tableOptions.children) if (!label.hidden) label.querySelector('input').checked = true; countTables(); });
+    document.querySelector('#erd-table-clear').addEventListener('click', () => { tableOptions.querySelectorAll('input').forEach(input => input.checked = false); countTables(); });
+    for (const name of ['driver', 'host', 'port', 'database', 'username', 'password', 'tls', 'auth_mode', 'hide_laravel', 'sqlite_file']) form.elements[name].addEventListener('change', resetTables);
+    const clear = () => { form.reset(); status.hidden = true; resetTables(); updateTls(); };
     document.querySelector('#erd-clear-connection').addEventListener('click', clear);
     document.querySelector('#erd-connect-theme').addEventListener('click', () => window.setErdTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark'));
     form.elements.driver.addEventListener('change', updateTls);
@@ -152,7 +191,7 @@
     window.addEventListener('pagehide', clear);
     updateTls();
     picker.addEventListener('close', () => {
-        if (picker.returnValue === 'select') { form.elements.database.value = databases.value; form.elements.database.focus(); }
+        if (picker.returnValue === 'select') { form.elements.database.value = databases.value; resetTables(); form.elements.database.focus(); }
     });
     form.addEventListener('submit', async event => {
         event.preventDefault();
@@ -160,8 +199,11 @@
         const action = event.submitter?.value ?? 'test';
         for (const field of ['name', 'database']) {
             const input = form.elements[field];
-            input.setCustomValidity(action === 'import' && (field !== 'database' || form.elements.driver.value !== 'sqlite') && !input.value.trim() ? (field === 'name' ? 'Enter a project name.' : 'Enter a database name or browse databases first.') : '');
+            input.setCustomValidity((action === 'import' || (action === 'tables' && field === 'database')) && (field !== 'database' || form.elements.driver.value !== 'sqlite') && !input.value.trim() ? (field === 'name' ? 'Enter a project name.' : 'Enter a database name or browse databases first.') : '');
             if (!input.reportValidity()) { input.addEventListener('input', () => input.setCustomValidity(''), { once: true }); return; }
+        }
+        if (action === 'import' && form.elements.table_scope.value === 'selected' && !tableOptions.querySelector('input:checked')) {
+            status.hidden = false; status.dataset.state = 'error'; status.textContent = 'Load the table list and choose at least one table.'; return;
         }
         if (!form.reportValidity()) return;
         const body = new FormData(form);
@@ -178,6 +220,7 @@
             const result = await response.json();
             status.dataset.state = response.ok ? 'success' : 'error';
             status.textContent = result.error ?? result.message ?? (response.ok ? '' : 'The request failed.');
+            if (result.tables) { renderTables(result.tables); status.textContent = result.tables.length ? `${result.tables.length} tables found. Choose the tables to open first.` : 'No tables were found.'; }
             if (result.databases?.length) {
                 databases.replaceChildren(...result.databases.map(name => new Option(name, name)));
                 status.textContent = `${result.databases.length} databases found. Choose one to continue.`;

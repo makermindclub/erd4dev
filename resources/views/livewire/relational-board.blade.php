@@ -61,6 +61,7 @@ x-data="{
         :foreign-keys-count="count($foreignKeys)" />
 
     <div class="rel-view-toolbar" aria-label="Table View">
+        <button type="button" wire:click="openTablePicker" class="rel-table-picker-toggle">Tables · {{ count($tables) }}/{{ count($tableCatalog) }}</button>
         <label>Table View <select aria-label="Table View" :value="viewState.defaultMode" @change="setGlobalView($event.target.value)">
             <option value="compact">Compact View</option><option value="keys">Keys Only</option><option value="full">Full View</option>
         </select></label>
@@ -70,6 +71,38 @@ x-data="{
         <label><input type="checkbox" :checked="viewState.showColumnNamesOnEdges" @change="setViewOption('showColumnNamesOnEdges', $event.target.checked)"> Column names on edges</label>
         <label><input type="checkbox" :checked="viewState.semanticZoom" @change="setViewOption('semanticZoom', $event.target.checked)"> Semantic Zoom</label>
     </div>
+
+    @if ($showTablePicker)
+        <div class="rel-modal rel-canvas-picker" role="dialog" aria-modal="true" aria-labelledby="canvas-picker-title"
+            x-data="{ search: '', choices: @js($tableCatalog) }" @keydown.escape.window="$wire.showTablePicker = false" @click.self="$wire.showTablePicker = false">
+            <div class="rel-modal-card">
+                <header><strong id="canvas-picker-title">Tables on this canvas</strong><button type="button" wire:click="$set('showTablePicker', false)" aria-label="Close table picker">×</button></header>
+                <div class="rel-structure-body">
+                    <p class="rel-structure-help">Start with a focused selection. Other tables and relationships remain in the model, ready to reveal from each table.</p>
+                    <label class="rel-picker-search">Find tables<input type="search" x-model="search" placeholder="Search by table name" aria-label="Find tables"></label>
+                    @if ($tableGroups)
+                        <div class="rel-canvas-groups" aria-label="Saved table groups">
+                            @foreach ($tableGroups as $group)
+                                <button type="button" wire:key="canvas-group-{{ $group['id'] }}" wire:click="useCanvasGroup(@js($group['id']))">{{ $group['name'] }} <small>{{ count($group['tableIds']) }}</small></button>
+                            @endforeach
+                        </div>
+                    @endif
+                    <div class="rel-picker-tools"><button type="button" @click="$wire.canvasDraft = [...new Set([...$wire.canvasDraft, ...choices.filter(t => t.name.toLowerCase().includes(search.toLowerCase())).map(t => t.id)])]">Select matches</button><button type="button" @click="$wire.canvasDraft = @js(array_column($tableCatalog, 'id'))">Select all</button><button type="button" @click="$wire.canvasDraft = []">Clear</button><span><b x-text="$wire.canvasDraft.length"></b> selected</span></div>
+                    <div class="rel-table-options">
+                        @foreach ($tableCatalog as $table)
+                            <label wire:key="canvas-choice-{{ $table['id'] }}" data-table-name="{{ $table['name'] }}" x-show="$el.dataset.tableName.toLowerCase().includes(search.toLowerCase())">
+                                <input type="checkbox" wire:model="canvasDraft" value="{{ $table['id'] }}"><span>{{ $table['name'] }}</span><small>{{ $table['columns'] }} columns</small>
+                            </label>
+                        @endforeach
+                    </div>
+                    @error('canvasDraft')<p class="erd-field-error" role="alert">{{ $message }}</p>@enderror
+                    <form wire:submit="saveCanvasGroup" class="rel-save-table-group"><input wire:model="newTableGroupName" maxlength="60" placeholder="Name this group (optional)" aria-label="Table group name"><button type="submit">Save group</button></form>
+                    @error('newTableGroupName')<p role="alert">{{ $message }}</p>@enderror
+                </div>
+                <div class="rel-modal-actions"><button type="button" wire:click="applyCanvasSelection" wire:loading.attr="disabled">Show selected tables</button></div>
+            </div>
+        </div>
+    @endif
 
     <div class="board-origin-status">
         @if ($sourceDiagramId)
@@ -423,6 +456,23 @@ x-data="{
                         <header class="rel-node-head"><strong x-text="node.data.name"></strong></header>
                         <p class="p-4 text-sm text-slate-400"><span x-text="node.data.columns.length"></span> columns · Zoom in to edit</p>
                     </article>
+                    <template x-if="(node.data.relatedTables ?? []).length">
+                        <div x-data="erdRelatedTables" class="rel-related-tables nodrag" @pointerdown.stop @click.stop @keydown.stop>
+                            <button type="button" class="rel-related-toggle" @click="open = !open" :aria-expanded="String(open)" :aria-label="'Reveal related tables for ' + node.data.name">
+                                <span aria-hidden="true">↗</span> <span x-text="node.data.relatedTables.length"></span> related <span class="rel-related-hint">not shown</span>
+                            </button>
+                            <div x-show="open" x-cloak class="rel-related-menu" @click.outside="open = false">
+                                <p>Click or drag a connector to reveal</p>
+                                <template x-for="related in node.data.relatedTables" :key="related.id">
+                                    <button type="button" :disabled="loading !== null" :aria-label="'Reveal ' + related.name" :data-related-table="related.id"
+                                        @pointerdown="start($event, related)" @pointermove="move($event)" @pointerup="finish($event)" @pointercancel="drag = null" @click="click(related.id)">
+                                        <span class="rel-pending-connector" aria-hidden="true">↗</span><span x-text="related.name"></span><small x-text="loading === related.id ? 'Loading…' : related.relationships + ' links'"></small>
+                                    </button>
+                                </template>
+                            </div>
+                            <div x-show="drag?.moved" class="rel-related-ghost" :style="ghostStyle" aria-hidden="true"><span>↗</span><strong x-text="drag?.table.name"></strong><small>Release to reveal</small></div>
+                        </div>
+                    </template>
                     </div>
                 </x-slot:node>
 
@@ -433,6 +483,7 @@ x-data="{
             <div class="flex h-full items-center justify-center p-8 text-center">
                 <div>
                     <div class="mx-auto flex size-14 items-center justify-center rounded-2xl bg-cyan-400/10 font-bold text-cyan-300">SQL</div>
+                    <button type="button" wire:click="openTablePicker" class="rel-view-toggle" @if (!$tableCatalog) hidden @endif>Choose tables</button>
                     <h2 class="mt-5 text-lg font-semibold text-white">{{ $sourceDiagramId ? 'The ER model is still empty' : 'No tables in the model' }}</h2>
                     <p class="mt-2 text-sm text-slate-500">{{ $sourceDiagramId ? 'Add entities to the conceptual model and regenerate this stage.' : 'Use New table to get started.' }}</p>
                 </div>
