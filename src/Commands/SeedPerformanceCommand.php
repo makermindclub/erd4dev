@@ -39,10 +39,52 @@ class SeedPerformanceCommand extends Command
                 $previous = $name;
             }
             $diagram = Diagram::firstOrCreate(['name' => "Performance: {$size} tables", 'type' => Diagram::TYPE_RELATIONAL], [
-                'data' => $importer->parse($sql, 'sqlite')['relational'] + ['origin' => ['type' => 'performance-fixture']],
+                'data' => $this->fixture($sql, $importer) + ['origin' => ['type' => 'performance-fixture']],
             ]);
             $this->line("{$diagram->name}: ".route('erd.boards.relational', $diagram));
         }
         return self::SUCCESS;
     }
+
+    private function fixture(string $sql, SqlDiagramImporter $importer): array
+    {
+        $statements = array_filter(explode(";\n", $sql));
+        if (count($statements) <= 250) return $importer->parse($sql, 'sqlite')['relational'];
+        // Performance fixtures bypass neither SQL validation nor production limits.
+        // Parse bounded batches, then resolve references using the complete table set.
+        $model = ['dialect' => 'sqlite', 'tables' => [], 'foreignKeys' => [], 'warnings' => []];
+        foreach (array_chunk($statements, 200) as $batchIndex => $batch) {
+            if ($batchIndex > 0) $batch[0] = preg_replace('/ REFERENCES [a-z_0-9]+\(id\)/i', '', $batch[0]);
+            $part = $importer->parse(implode(";\n", $batch).';', 'sqlite')['relational'];
+            $idMap = [];
+            foreach ($part['tables'] as $table) {
+                $idMap[$table['id']] = 'perf-'.$table['name'];
+                foreach ($table['columns'] as $column) $idMap[$column['id']] = 'perf-'.$table['name'].'.'.$column['name'];
+            }
+            array_walk_recursive($part, function (&$value) use ($idMap) { if (is_string($value) && isset($idMap[$value])) $value = $idMap[$value]; });
+            foreach ($part['foreignKeys'] as &$foreignKey) $foreignKey['id'] = 'perf-'.$batchIndex.'-'.$foreignKey['id'];
+            unset($foreignKey);
+            $model['tables'] = array_merge($model['tables'], $part['tables']);
+            $model['foreignKeys'] = array_merge($model['foreignKeys'], $part['foreignKeys']);
+        }
+        $columns = (int) ceil(sqrt(count($model['tables'])));
+        foreach ($model['tables'] as $i => &$table) {
+            $table['x'] = ($i % $columns) * 560;
+            $table['y'] = intdiv($i, $columns) * 740;
+            if (!$i || $i % 200 !== 0) continue;
+            $previous = $model['tables'][$i - 1];
+            $column = $table['columns'][1];
+            $table['columns'][1]['key'] = 'FK';
+            $table['columns'][1]['references'] = ['table' => $previous['id'], 'column' => 'id',
+                'columnId' => $previous['columns'][0]['id'], 'cardinality' => 'N:1',
+                'sourceCard' => 'cf-zero-many', 'targetCard' => 'cf-zero-one', 'relationshipName' => 'perf-boundary-'.$i];
+            $model['foreignKeys'][] = ['id' => 'perf-boundary-'.$i, 'fromTable' => $table['id'], 'toTable' => $previous['id'],
+                'fromColumn' => $column['name'], 'toColumn' => 'id', 'fromColumnId' => $column['id'],
+                'toColumnId' => $previous['columns'][0]['id'], 'cardinality' => 'N:1',
+                'sourceCard' => 'cf-zero-many', 'targetCard' => 'cf-zero-one', 'relationshipName' => 'perf-boundary-'.$i];
+        }
+        unset($table);
+        return $model;
+    }
+
 }

@@ -1,0 +1,812 @@
+[
+    {
+        "tables": 15,
+        "shape": "chain",
+        "strategy": "old-full",
+        "ms": 4.59,
+        "overlaps": 0,
+        "area": 4827840,
+        "edgeLength": 7140
+    },
+    {
+        "tables": 15,
+        "shape": "chain",
+        "strategy": "new-full",
+        "ms": 32.92,
+        "overlaps": 0,
+        "area": 6917680,
+        "edgeLength": 14221
+    },
+    {
+        "tables": 15,
+        "shape": "chain",
+        "strategy": "new-compact",
+        "ms": 29.2,
+        "overlaps": 0,
+        "area": 1991440,
+        "edgeLength": 6769
+    },
+    {
+        "tables": 15,
+        "shape": "star",
+        "strategy": "old-full",
+        "ms": 0.24,
+        "overlaps": 0,
+        "area": 6935310,
+        "edgeLength": 18691
+    },
+    {
+        "tables": 15,
+        "shape": "star",
+        "strategy": "new-full",
+        "ms": 27.84,
+        "overlaps": 0,
+        "area": 6881160,
+        "edgeLength": 15883
+    },
+    {
+        "tables": 15,
+        "shape": "star",
+        "strategy": "new-compact",
+        "ms": 24.07,
+        "overlaps": 0,
+        "area": 2316600,
+        "edgeLength": 9707
+    },
+    {
+        "tables": 15,
+        "shape": "tree",
+        "strategy": "old-full",
+        "ms": 0.22,
+        "overlaps": 0,
+        "area": 9421440,
+        "edgeLength": 8923
+    },
+    {
+        "tables": 15,
+        "shape": "tree",
+        "strategy": "new-full",
+        "ms": 21.53,
+        "overlaps": 0,
+        "area": 9584640,
+        "edgeLength": 13286
+    },
+    {
+        "tables": 15,
+        "shape": "tree",
+        "strategy": "new-compact",
+        "ms": 17.25,
+        "overlaps": 0,
+        "area": 2072304,
+        "edgeLength": 5991
+    },
+    {
+        "tables": 15,
+        "shape": "cycle",
+        "strategy": "old-full",
+        "ms": 1.02,
+        "overlaps": 0,
+        "area": 9956480,
+        "edgeLength": 14963
+    },
+    {
+        "tables": 15,
+        "shape": "cycle",
+        "strategy": "new-full",
+        "ms": 14.81,
+        "overlaps": 0,
+        "area": 6917680,
+        "edgeLength": 15748
+    },
+    {
+        "tables": 15,
+        "shape": "cycle",
+        "strategy": "new-compact",
+        "ms": 16.11,
+        "overlaps": 0,
+        "area": 1991440,
+        "edgeLength": 6695
+    },
+    {
+        "tables": 15,
+        "shape": "communities",
+        "strategy": "old-full",
+        "ms": 0.24,
+        "overlaps": 0,
+        "area": 9349650,
+        "edgeLength": 15683
+    },
+    {
+        "tables": 15,
+        "shape": "communities",
+        "strategy": "new-full",
+        "ms": 15.48,
+        "overlaps": 0,
+        "area": 8071600,
+        "edgeLength": 13765
+    },
+    {
+        "tables": 15,
+        "shape": "communities",
+        "strategy": "new-compact",
+        "ms": 15.82,
+        "overlaps": 0,
+        "area": 2674192,
+        "edgeLength": 8452
+    },
+    {
+        "tables": 15,
+        "shape": "dense",
+        "strategy": "old-full",
+        "ms": 3.09,
+        "overlaps": 5,
+        "area": 11456280,
+        "edgeLength": 128724
+    },
+    {
+        "tables": 15,
+        "shape": "dense",
+        "strategy": "new-full",
+        "ms": 16.2,
+        "overlaps": 0,
+        "area": 7096320,
+        "edgeLength": 97748
+    },
+    {
+        "tables": 15,
+        "shape": "dense",
+        "strategy": "new-compact",
+        "ms": 15.19,
+        "overlaps": 0,
+        "area": 3485280,
+        "edgeLength": 63804
+    },
+    {
+        "tables": 50,
+        "shape": "chain",
+        "strategy": "old-full",
+        "ms": 0.56,
+        "overlaps": 0,
+        "area": 16287540,
+        "edgeLength": 24990
+    },
+    {
+        "tables": 50,
+        "shape": "chain",
+        "strategy": "new-full",
+        "ms": 90.47,
+        "overlaps": 0,
+        "area": 26472880,
+        "edgeLength": 43429
+    },
+    {
+        "tables": 50,
+        "shape": "chain",
+        "strategy": "new-compact",
+        "ms": 164.99,
+        "overlaps": 0,
+        "area": 7885760,
+        "edgeLength": 25917
+    },
+    {
+        "tables": 50,
+        "shape": "star",
+        "strategy": "old-full",
+        "ms": 0.82,
+        "overlaps": 0,
+        "area": 24919650,
+        "edgeLength": 207723
+    },
+    {
+        "tables": 50,
+        "shape": "star",
+        "strategy": "new-full",
+        "ms": 169.88,
+        "overlaps": 0,
+        "area": 28294560,
+        "edgeLength": 104695
+    },
+    {
+        "tables": 50,
+        "shape": "star",
+        "strategy": "new-compact",
+        "ms": 96.86,
+        "overlaps": 0,
+        "area": 9984520,
+        "edgeLength": 66392
+    },
+    {
+        "tables": 50,
+        "shape": "tree",
+        "strategy": "old-full",
+        "ms": 0.51,
+        "overlaps": 0,
+        "area": 60285240,
+        "edgeLength": 54522
+    },
+    {
+        "tables": 50,
+        "shape": "tree",
+        "strategy": "new-full",
+        "ms": 156.28,
+        "overlaps": 0,
+        "area": 41448288,
+        "edgeLength": 72693
+    },
+    {
+        "tables": 50,
+        "shape": "tree",
+        "strategy": "new-compact",
+        "ms": 141.1,
+        "overlaps": 0,
+        "area": 11374040,
+        "edgeLength": 40192
+    },
+    {
+        "tables": 50,
+        "shape": "cycle",
+        "strategy": "old-full",
+        "ms": 9.06,
+        "overlaps": 0,
+        "area": 33589880,
+        "edgeLength": 50663
+    },
+    {
+        "tables": 50,
+        "shape": "cycle",
+        "strategy": "new-full",
+        "ms": 96.79,
+        "overlaps": 0,
+        "area": 31076360,
+        "edgeLength": 48611
+    },
+    {
+        "tables": 50,
+        "shape": "cycle",
+        "strategy": "new-compact",
+        "ms": 82.99,
+        "overlaps": 0,
+        "area": 8236000,
+        "edgeLength": 25304
+    },
+    {
+        "tables": 50,
+        "shape": "communities",
+        "strategy": "old-full",
+        "ms": 0.53,
+        "overlaps": 0,
+        "area": 23763900,
+        "edgeLength": 125419
+    },
+    {
+        "tables": 50,
+        "shape": "communities",
+        "strategy": "new-full",
+        "ms": 41.21,
+        "overlaps": 0,
+        "area": 28153440,
+        "edgeLength": 124758
+    },
+    {
+        "tables": 50,
+        "shape": "communities",
+        "strategy": "new-compact",
+        "ms": 42.43,
+        "overlaps": 0,
+        "area": 10924160,
+        "edgeLength": 70137
+    },
+    {
+        "tables": 50,
+        "shape": "dense",
+        "strategy": "old-full",
+        "ms": 26.94,
+        "overlaps": 20,
+        "area": 76967260,
+        "edgeLength": 1004932
+    },
+    {
+        "tables": 50,
+        "shape": "dense",
+        "strategy": "new-full",
+        "ms": 122.8,
+        "overlaps": 0,
+        "area": 47644200,
+        "edgeLength": 568864
+    },
+    {
+        "tables": 50,
+        "shape": "dense",
+        "strategy": "new-compact",
+        "ms": 147.08,
+        "overlaps": 0,
+        "area": 17230320,
+        "edgeLength": 320262
+    },
+    {
+        "tables": 100,
+        "shape": "chain",
+        "strategy": "old-full",
+        "ms": 1.16,
+        "overlaps": 0,
+        "area": 32658540,
+        "edgeLength": 50490
+    },
+    {
+        "tables": 100,
+        "shape": "chain",
+        "strategy": "new-full",
+        "ms": 164.35,
+        "overlaps": 0,
+        "area": 58680320,
+        "edgeLength": 86627
+    },
+    {
+        "tables": 100,
+        "shape": "chain",
+        "strategy": "new-compact",
+        "ms": 165.5,
+        "overlaps": 0,
+        "area": 20198640,
+        "edgeLength": 50202
+    },
+    {
+        "tables": 100,
+        "shape": "star",
+        "strategy": "old-full",
+        "ms": 1.81,
+        "overlaps": 0,
+        "area": 49897900,
+        "edgeLength": 839099
+    },
+    {
+        "tables": 100,
+        "shape": "star",
+        "strategy": "new-full",
+        "ms": 46.72,
+        "overlaps": 0,
+        "area": 55932240,
+        "edgeLength": 340363
+    },
+    {
+        "tables": 100,
+        "shape": "star",
+        "strategy": "new-compact",
+        "ms": 41.69,
+        "overlaps": 0,
+        "area": 17061760,
+        "edgeLength": 202611
+    },
+    {
+        "tables": 100,
+        "shape": "tree",
+        "strategy": "old-full",
+        "ms": 1.04,
+        "overlaps": 0,
+        "area": 143011960,
+        "edgeLength": 185349
+    },
+    {
+        "tables": 100,
+        "shape": "tree",
+        "strategy": "new-full",
+        "ms": 116.46,
+        "overlaps": 0,
+        "area": 77262960,
+        "edgeLength": 174980
+    },
+    {
+        "tables": 100,
+        "shape": "tree",
+        "strategy": "new-compact",
+        "ms": 128.5,
+        "overlaps": 0,
+        "area": 23007936,
+        "edgeLength": 87995
+    },
+    {
+        "tables": 100,
+        "shape": "cycle",
+        "strategy": "old-full",
+        "ms": 17.38,
+        "overlaps": 0,
+        "area": 67351880,
+        "edgeLength": 101663
+    },
+    {
+        "tables": 100,
+        "shape": "cycle",
+        "strategy": "new-full",
+        "ms": 190.98,
+        "overlaps": 0,
+        "area": 58680320,
+        "edgeLength": 94547
+    },
+    {
+        "tables": 100,
+        "shape": "cycle",
+        "strategy": "new-compact",
+        "ms": 244.49,
+        "overlaps": 0,
+        "area": 20198640,
+        "edgeLength": 50077
+    },
+    {
+        "tables": 100,
+        "shape": "communities",
+        "strategy": "old-full",
+        "ms": 1.51,
+        "overlaps": 0,
+        "area": 41052900,
+        "edgeLength": 284388
+    },
+    {
+        "tables": 100,
+        "shape": "communities",
+        "strategy": "new-full",
+        "ms": 105.97,
+        "overlaps": 0,
+        "area": 72425280,
+        "edgeLength": 325447
+    },
+    {
+        "tables": 100,
+        "shape": "communities",
+        "strategy": "new-compact",
+        "ms": 133.22,
+        "overlaps": 0,
+        "area": 21472000,
+        "edgeLength": 203119
+    },
+    {
+        "tables": 100,
+        "shape": "dense",
+        "strategy": "old-full",
+        "ms": 103.09,
+        "overlaps": 36,
+        "area": 249898800,
+        "edgeLength": 3686859
+    },
+    {
+        "tables": 100,
+        "shape": "dense",
+        "strategy": "new-full",
+        "ms": 282.36,
+        "overlaps": 0,
+        "area": 107311104,
+        "edgeLength": 1190833
+    },
+    {
+        "tables": 100,
+        "shape": "dense",
+        "strategy": "new-compact",
+        "ms": 256.39,
+        "overlaps": 0,
+        "area": 29780800,
+        "edgeLength": 699958
+    },
+    {
+        "tables": 200,
+        "shape": "chain",
+        "strategy": "old-full",
+        "ms": 2.26,
+        "overlaps": 0,
+        "area": 65400540,
+        "edgeLength": 101490
+    },
+    {
+        "tables": 200,
+        "shape": "chain",
+        "strategy": "new-full",
+        "ms": 368.32,
+        "overlaps": 0,
+        "area": 111479200,
+        "edgeLength": 194021
+    },
+    {
+        "tables": 200,
+        "shape": "chain",
+        "strategy": "new-compact",
+        "ms": 666.42,
+        "overlaps": 0,
+        "area": 36307200,
+        "edgeLength": 100874
+    },
+    {
+        "tables": 200,
+        "shape": "star",
+        "strategy": "old-full",
+        "ms": 8.44,
+        "overlaps": 0,
+        "area": 99854400,
+        "edgeLength": 3380099
+    },
+    {
+        "tables": 200,
+        "shape": "star",
+        "strategy": "new-full",
+        "ms": 92.23,
+        "overlaps": 0,
+        "area": 102097920,
+        "edgeLength": 1076949
+    },
+    {
+        "tables": 200,
+        "shape": "star",
+        "strategy": "new-compact",
+        "ms": 94.61,
+        "overlaps": 0,
+        "area": 31696280,
+        "edgeLength": 612079
+    },
+    {
+        "tables": 200,
+        "shape": "tree",
+        "strategy": "old-full",
+        "ms": 3.89,
+        "overlaps": 0,
+        "area": 330766680,
+        "edgeLength": 689636
+    },
+    {
+        "tables": 200,
+        "shape": "tree",
+        "strategy": "new-full",
+        "ms": 313.44,
+        "overlaps": 0,
+        "area": 144584640,
+        "edgeLength": 489992
+    },
+    {
+        "tables": 200,
+        "shape": "tree",
+        "strategy": "new-compact",
+        "ms": 205.05,
+        "overlaps": 0,
+        "area": 44523360,
+        "edgeLength": 289297
+    },
+    {
+        "tables": 200,
+        "shape": "cycle",
+        "strategy": "old-full",
+        "ms": 61.24,
+        "overlaps": 0,
+        "area": 134875880,
+        "edgeLength": 203663
+    },
+    {
+        "tables": 200,
+        "shape": "cycle",
+        "strategy": "new-full",
+        "ms": 408.21,
+        "overlaps": 0,
+        "area": 103718400,
+        "edgeLength": 206872
+    },
+    {
+        "tables": 200,
+        "shape": "cycle",
+        "strategy": "new-compact",
+        "ms": 338.73,
+        "overlaps": 0,
+        "area": 41031600,
+        "edgeLength": 106274
+    },
+    {
+        "tables": 200,
+        "shape": "communities",
+        "strategy": "old-full",
+        "ms": 2.21,
+        "overlaps": 0,
+        "area": 75630900,
+        "edgeLength": 602325
+    },
+    {
+        "tables": 200,
+        "shape": "communities",
+        "strategy": "new-full",
+        "ms": 208.28,
+        "overlaps": 0,
+        "area": 134721384,
+        "edgeLength": 777806
+    },
+    {
+        "tables": 200,
+        "shape": "communities",
+        "strategy": "new-compact",
+        "ms": 209.52,
+        "overlaps": 0,
+        "area": 43412112,
+        "edgeLength": 430469
+    },
+    {
+        "tables": 200,
+        "shape": "dense",
+        "strategy": "old-full",
+        "ms": 432.75,
+        "overlaps": 70,
+        "area": 892216010,
+        "edgeLength": 14360772
+    },
+    {
+        "tables": 200,
+        "shape": "dense",
+        "strategy": "new-full",
+        "ms": 599.64,
+        "overlaps": 0,
+        "area": 234255960,
+        "edgeLength": 2697087
+    },
+    {
+        "tables": 200,
+        "shape": "dense",
+        "strategy": "new-compact",
+        "ms": 601.51,
+        "overlaps": 0,
+        "area": 68469000,
+        "edgeLength": 1574246
+    },
+    {
+        "tables": 500,
+        "shape": "chain",
+        "strategy": "old-full",
+        "ms": 6.99,
+        "overlaps": 0,
+        "area": 163626540,
+        "edgeLength": 254490
+    },
+    {
+        "tables": 500,
+        "shape": "chain",
+        "strategy": "new-full",
+        "ms": 861.18,
+        "overlaps": 0,
+        "area": 269696160,
+        "edgeLength": 538635
+    },
+    {
+        "tables": 500,
+        "shape": "chain",
+        "strategy": "new-compact",
+        "ms": 837.32,
+        "overlaps": 0,
+        "area": 82967040,
+        "edgeLength": 249354
+    },
+    {
+        "tables": 500,
+        "shape": "star",
+        "strategy": "old-full",
+        "ms": 14.24,
+        "overlaps": 0,
+        "area": 249723900,
+        "edgeLength": 21232144
+    },
+    {
+        "tables": 500,
+        "shape": "star",
+        "strategy": "new-full",
+        "ms": 94.55,
+        "overlaps": 0,
+        "area": 235577280,
+        "edgeLength": 4709072
+    },
+    {
+        "tables": 500,
+        "shape": "star",
+        "strategy": "new-compact",
+        "ms": 94.78,
+        "overlaps": 0,
+        "area": 70706600,
+        "edgeLength": 2570943
+    },
+    {
+        "tables": 500,
+        "shape": "tree",
+        "strategy": "old-full",
+        "ms": 14.01,
+        "overlaps": 0,
+        "area": 750837880,
+        "edgeLength": 3539800
+    },
+    {
+        "tables": 500,
+        "shape": "tree",
+        "strategy": "new-full",
+        "ms": 503.58,
+        "overlaps": 0,
+        "area": 456456384,
+        "edgeLength": 1647305
+    },
+    {
+        "tables": 500,
+        "shape": "tree",
+        "strategy": "new-compact",
+        "ms": 431.88,
+        "overlaps": 0,
+        "area": 115242752,
+        "edgeLength": 826747
+    },
+    {
+        "tables": 500,
+        "shape": "cycle",
+        "strategy": "old-full",
+        "ms": 375.39,
+        "overlaps": 0,
+        "area": 337447880,
+        "edgeLength": 509663
+    },
+    {
+        "tables": 500,
+        "shape": "cycle",
+        "strategy": "new-full",
+        "ms": 844.93,
+        "overlaps": 0,
+        "area": 285062480,
+        "edgeLength": 536391
+    },
+    {
+        "tables": 500,
+        "shape": "cycle",
+        "strategy": "new-compact",
+        "ms": 946.96,
+        "overlaps": 0,
+        "area": 87753600,
+        "edgeLength": 259563
+    },
+    {
+        "tables": 500,
+        "shape": "communities",
+        "strategy": "old-full",
+        "ms": 6.53,
+        "overlaps": 0,
+        "area": 179364900,
+        "edgeLength": 1556138
+    },
+    {
+        "tables": 500,
+        "shape": "communities",
+        "strategy": "new-full",
+        "ms": 549.05,
+        "overlaps": 0,
+        "area": 343768320,
+        "edgeLength": 2912356
+    },
+    {
+        "tables": 500,
+        "shape": "communities",
+        "strategy": "new-compact",
+        "ms": 535.46,
+        "overlaps": 0,
+        "area": 107438640,
+        "edgeLength": 1702838
+    },
+    {
+        "tables": 500,
+        "shape": "dense",
+        "strategy": "old-full",
+        "ms": 3029.43,
+        "overlaps": 170,
+        "area": 5131363510,
+        "edgeLength": 88800105
+    },
+    {
+        "tables": 500,
+        "shape": "dense",
+        "strategy": "new-full",
+        "ms": 1261.37,
+        "overlaps": 0,
+        "area": 518313600,
+        "edgeLength": 6752002
+    },
+    {
+        "tables": 500,
+        "shape": "dense",
+        "strategy": "new-compact",
+        "ms": 1407.17,
+        "overlaps": 0,
+        "area": 151536320,
+        "edgeLength": 4223632
+    }
+]

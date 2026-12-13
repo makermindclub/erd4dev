@@ -89,7 +89,7 @@ function captureLargeRelationalBoard(container, flow, options) {
     try {
         const camera = flow._viewportLive ?? flow.viewport;
         refreshRelationalConnections(copy, {
-            edges: flow.edges, viewport: camera, getEdgePathElement: id => edgePaths.get(id),
+            nodes: flow.nodes, edges: flow.edges, viewport: camera, getEdgePathElement: id => edgePaths.get(id),
         });
         return rasterizeRelationalImage(copy, nodes, edgePaths, camera, options);
     } finally {

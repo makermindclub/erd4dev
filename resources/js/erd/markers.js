@@ -19,9 +19,9 @@ import { registerMarker } from '../../../../../vendor/getartisanflow/wireflow/di
  */
 
 // The full symbol fits behind its anchor in a box measured in pixels.
-const MW = 40;
-const MH = 32;
-const CF_VIEWBOX = `${-MW} ${-MH / 2} ${MW} ${MH}`;
+const MW = 42;
+const MH = 34;
+const CF_VIEWBOX = `-40 -17 42 34`;
 
 /*
  * Cardinality markers the server can request.

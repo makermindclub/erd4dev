@@ -22,7 +22,9 @@ use Makermind\Erd4dev\Services\RelationalColumnUpdater;
 use Makermind\Erd4dev\Services\RelationalDiagramDriftAnalyzer;
 use Makermind\Erd4dev\Services\RelationalSqlGenerator;
 use Makermind\Erd4dev\Services\RelationalStructureEditor;
-use Makermind\Erd4dev\Support\BoardLayout;
+use Makermind\Erd4dev\Support\RelationalGraphLayout;
+use Makermind\Erd4dev\Support\RelationalCanvas;
+use Makermind\Erd4dev\Support\RelationalViewState;
 use Makermind\Erd4dev\Support\DataTypeCatalog;
 use Makermind\Erd4dev\Support\RelationalForeignKeyEdgeProjector;
 use Makermind\Erd4dev\Support\RelationalTableNodeProjector;
@@ -36,11 +38,6 @@ class RelationalBoard extends Component
 
     #[Locked]
     public string $dialect = 'mysql';
-
-    /** Leave enough room to read names, types, and foreign keys. */
-    private const LAYOUT_COLUMN_GAP = 130;
-
-    private const LAYOUT_ROW_GAP = 40;
 
     #[Locked]
     public int $diagramId;
@@ -73,6 +70,26 @@ class RelationalBoard extends Component
      */
     #[Locked]
     public ?string $sourceFingerprint = null;
+
+    #[Locked]
+    public array $tableView = [];
+
+    #[Locked]
+    public ?array $canvasTableIds = null;
+
+    #[Locked]
+    public array $tableCatalog = [];
+
+    #[Locked]
+    public array $tableGroups = [];
+
+    public bool $showTablePicker = false;
+    public array $canvasDraft = [];
+    public string $newTableGroupName = '';
+
+    private bool $canvasPayloadReduced = false;
+    private array $completeTables = [];
+    private array $completeKeys = [];
 
     public bool $showSql = false;
 
@@ -113,17 +130,125 @@ class RelationalBoard extends Component
         $this->fillFromData($data);
     }
 
+    public function hydrate(): void
+    {
+        // Only selected tables cross the wire. Restore the authoritative complete
+        // snapshot on the server before any structural action or export.
+        $this->fillFromData($this->savedDiagram()->data ?? []);
+    }
+
+    public function dehydrate(): void
+    {
+        $this->reduceCanvasPayload();
+    }
+
+    private function savedDiagram(): Diagram
+    {
+        return Diagram::query()->whereKey($this->diagramId)->where('type', Diagram::TYPE_RELATIONAL)
+            ->where('source_diagram_id', $this->sourceDiagramId)->firstOrFail();
+    }
+
+    private function graphTables(): array
+    {
+        return $this->canvasPayloadReduced ? $this->completeTables : $this->tables;
+    }
+
+    private function graphKeys(): array
+    {
+        return $this->canvasPayloadReduced ? $this->completeKeys : $this->foreignKeys;
+    }
+
+    private function canvasProjection(): array
+    {
+        return RelationalCanvas::project(['tables' => $this->graphTables(), 'foreignKeys' => $this->graphKeys()], $this->canvasTableIds);
+    }
+
+    private function reduceCanvasPayload(): void
+    {
+        if ($this->canvasPayloadReduced) return;
+        $view = $this->canvasProjection();
+        $this->completeTables = $this->tables; $this->completeKeys = $this->foreignKeys;
+        $this->tables = $view['tables']; $this->foreignKeys = $view['foreignKeys'];
+        $this->tableCatalog = $view['catalog']; $this->canvasPayloadReduced = true;
+    }
+
+    public function openTablePicker(): void
+    {
+        $this->canvasDraft = array_column($this->canvasProjection()['tables'], 'id');
+        $this->showTablePicker = true;
+    }
+
+    public function applyCanvasSelection(): void
+    {
+        try { $ids = RelationalCanvas::validateIds($this->tables, $this->canvasDraft); }
+        catch (InvalidArgumentException $error) { $this->addError('canvasDraft', $error->getMessage()); return; }
+        $previous = array_column($this->canvasProjection()['tables'], 'id');
+        $this->canvasTableIds = $ids;
+        $this->persistCanvasSelection();
+        if ($previous !== []) $this->syncCanvas($previous);
+        $this->showTablePicker = false;
+        $this->dispatch('erd-canvas-changed');
+    }
+
+    public function saveCanvasGroup(): void
+    {
+        $this->validate(['newTableGroupName' => 'required|string|max:60']);
+        try { $ids = RelationalCanvas::validateIds($this->tables, $this->canvasDraft); }
+        catch (InvalidArgumentException $error) { $this->addError('canvasDraft', $error->getMessage()); return; }
+        $name = trim($this->newTableGroupName);
+        if ($name === '') { $this->addError('newTableGroupName', 'Enter a group name.'); return; }
+        $existing = array_search($name, array_column($this->tableGroups, 'name'), true);
+        $group = ['id' => $existing === false ? bin2hex(random_bytes(6)) : $this->tableGroups[$existing]['id'], 'name' => $name, 'tableIds' => $ids];
+        if ($existing === false) $this->tableGroups[] = $group; else $this->tableGroups[$existing] = $group;
+        $this->newTableGroupName = ''; $this->persistCanvasSelection();
+    }
+
+    public function useCanvasGroup(string $id): void
+    {
+        $group = collect($this->tableGroups)->firstWhere('id', $id);
+        abort_if($group === null, 404);
+        $this->canvasDraft = array_values(array_intersect($group['tableIds'], array_column($this->tables, 'id')));
+    }
+
+    public function revealRelatedTable(string $sourceId, string $targetId, ?array $position = null): void
+    {
+        $view = $this->canvasProjection();
+        $shownIds = array_column($view['tables'], 'id');
+        abort_unless(in_array($sourceId, $shownIds, true), 422);
+        if (in_array($targetId, $shownIds, true)) return;
+        abort_unless(in_array($targetId, array_column($view['boundary'][$sourceId] ?? [], 'id'), true), 422);
+        $byId = array_column($this->tables, null, 'id');
+        try {
+            $point = RelationalCanvas::revealPosition($byId[$targetId], $byId[$sourceId], $view['tables'],
+                fn ($t) => RelationalTableNodeProjector::dimensions($t, $this->sourceDiagramId === null, RelationalViewState::mode($this->tableView, $t['id'])), $position);
+        } catch (InvalidArgumentException $error) { $this->dispatch('relational-edit-rejected', message: $error->getMessage()); return; }
+        foreach ($this->tables as &$table) if ($table['id'] === $targetId) { $table['x'] = $point['x']; $table['y'] = $point['y']; }
+        unset($table);
+        $this->canvasTableIds = [...$shownIds, $targetId];
+        $this->persistCurrentData(); $this->persistCanvasSelection(); $this->syncCanvas($shownIds);
+        $this->dispatch('erd-canvas-changed');
+    }
+
+    private function persistCanvasSelection(): void
+    {
+        $diagram = $this->savedDiagram(); $data = $diagram->data ?? [];
+        $data['visualization']['canvas'] = ['tableIds' => $this->canvasTableIds, 'groups' => $this->tableGroups];
+        $diagram->update(['data' => $data]);
+    }
+
     public function regenerate(ErToRelationalTransformer $transformer): void
     {
         abort_if($this->sourceDiagramId === null, 403);
 
-        $oldTableIds = array_column($this->tables, 'id');
+        $oldTableIds = array_column($this->canvasProjection()['tables'], 'id');
+        $visualization = $this->savedDiagram()->data['visualization'] ?? null;
         $source = Diagram::query()
             ->whereKey($this->sourceDiagramId)
             ->where('type', Diagram::TYPE_ENTITY_RELATIONSHIP)
             ->firstOrFail();
 
         $data = $transformer->transform($source->data ?? []);
+        if ($visualization !== null) $data['visualization'] = $visualization;
 
         DB::transaction(function () use ($data) {
             Diagram::query()
@@ -298,8 +423,8 @@ class RelationalBoard extends Component
         return [
             'projectName' => $this->sourceDiagramName,
             'dialect' => $this->dialect,
-            'tables' => $this->tables,
-            'foreignKeys' => $this->foreignKeys,
+            'tables' => $this->graphTables(),
+            'foreignKeys' => $this->graphKeys(),
         ];
     }
 
@@ -350,6 +475,10 @@ class RelationalBoard extends Component
         $previous = array_column($this->tables, 'id');
         $this->tables = $editor->tables;
         $this->foreignKeys = $editor->foreignKeys;
+        if ($this->canvasTableIds !== null) {
+            $this->canvasTableIds = array_values(array_unique([...$this->canvasTableIds, ...array_diff(array_column($this->tables, 'id'), $previous)]));
+            $this->persistCanvasSelection();
+        }
         $this->persistCurrentData(markCustomized: true);
         if ($previous !== []) {
             $this->syncCanvas($previous);
@@ -451,9 +580,10 @@ class RelationalBoard extends Component
     {
         $this->authorizeStructureEdit();
         $selectedKeys = [];
+        $visibleKeys = $this->canvasProjection()['foreignKeys'];
         foreach ($this->buildEdges() as $index => $edge) {
             if (in_array($edge['id'], $edgeIds, true)) {
-                $selectedKeys[] = $this->foreignKeys[$index];
+                $selectedKeys[] = $visibleKeys[$index];
             }
         }
         $previous = array_column($this->tables, 'id');
@@ -494,42 +624,18 @@ class RelationalBoard extends Component
         $this->dispatch('relational-saved');
     }
 
-    public function organizeBoard(): void
+    public function organizeBoard(array $geometry = []): void
     {
-        $links = array_map(fn (array $foreignKey) => [
-            'source' => $foreignKey['fromTable'] ?? '',
-            'target' => $foreignKey['toTable'] ?? '',
-        ], $this->foreignKeys);
-        $positions = BoardLayout::centered(
-            $this->tables,
-            $links,
-            fn (array $table): int => RelationalTableNodeProjector::dimensions($table, $this->sourceDiagramId === null)['height'],
-            RelationalTableNodeProjector::WIDTH,
-            self::LAYOUT_COLUMN_GAP,
-            self::LAYOUT_ROW_GAP,
-        );
-        // A tree already has a unique path between tables. Clear corridors
-        // only when cycles could cause edges to cross other tables.
-        if (BoardLayout::hasUndirectedCycle($this->tables, $links)) {
-            $positions = BoardLayout::clearLinkCorridors(
-                $this->tables,
-                $links,
-                $positions,
-                fn (array $table): int => RelationalTableNodeProjector::dimensions($table, $this->sourceDiagramId === null)['height'],
-                RelationalTableNodeProjector::WIDTH,
-                self::LAYOUT_ROW_GAP,
-                36,
-            );
-        }
-        $positions = BoardLayout::alignTerminalNodes(
-            $this->tables,
-            $links,
-            $positions,
-            fn (array $table): int => RelationalTableNodeProjector::dimensions($table, $this->sourceDiagramId === null)['height'],
-            RelationalTableNodeProjector::WIDTH,
-            self::LAYOUT_COLUMN_GAP,
-            fn (array $table): bool => ($table['kind'] ?? '') === 'multivalued',
-        );
+        $view = $this->canvasProjection();
+        $positions = RelationalGraphLayout::positions($view['tables'], $view['foreignKeys'], function (array $table) use ($geometry): array {
+            $size = $geometry[$table['id']] ?? RelationalTableNodeProjector::dimensions(
+                $this->tableForView($table), $this->sourceDiagramId === null, RelationalViewState::mode($this->tableView, $table['id']));
+            if (!is_array($size) || !is_numeric($size['width'] ?? null) || !is_numeric($size['height'] ?? null)) {
+                $size = ['width' => 380, 'height' => 96];
+            }
+            return ['width' => max(100, min(2000, (float) ($size['width'] ?? 380))),
+                'height' => max(60, min(20000, (float) ($size['height'] ?? 96)))];
+        });
 
         foreach ($this->tables as &$table) {
             if (isset($positions[$table['id']])) {
@@ -549,8 +655,8 @@ class RelationalBoard extends Component
         return json_encode([
             '_comment' => 'Project: '.$this->sourceDiagramName.' | Model: '.$this->diagramName,
             'dialect' => $this->dialect,
-            'tables' => $this->tables,
-            'foreignKeys' => $this->foreignKeys,
+            'tables' => $this->graphTables(),
+            'foreignKeys' => $this->graphKeys(),
             'warnings' => $this->warnings,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
     }
@@ -565,23 +671,64 @@ class RelationalBoard extends Component
     {
         $hiddenIds = $this->hideLaravelTables ? $this->laravelTableIds : [];
 
-        return array_map(fn (array $table): array => RelationalTableNodeProjector::node($table, $this->sourceDiagramId === null)
-            + ['hidden' => isset($hiddenIds[$table['id']])], $this->tables);
+        return array_map(fn (array $table): array => RelationalTableNodeProjector::node($this->tableForView($table), $this->sourceDiagramId === null, RelationalViewState::mode($this->tableView, $table['id']))
+            + ['hidden' => isset($hiddenIds[$table['id']])], $this->canvasProjection()['tables']);
     }
 
     public function buildEdges(): array
     {
-        $edges = (new RelationalForeignKeyEdgeProjector)->build($this->tables, $this->foreignKeys, RelationalTableNodeProjector::WIDTH);
-        if ($this->sourceDiagramId === null) {
-            foreach ($edges as $index => &$edge) {
-                $name = $this->foreignKeys[$index]['relationshipName'] ?? '';
-                if ($name !== '' && ! str_starts_with($edge['label'], $name.' · ')) {
-                    $edge['label'] = $name.' · '.$edge['label'];
-                }
-            }
-        }
+        $view = $this->canvasProjection();
+        $edges = (new RelationalForeignKeyEdgeProjector)->build($view['tables'], $view['foreignKeys'], RelationalTableNodeProjector::WIDTH, $this->tableView);
 
         return $edges;
+    }
+
+    private function tableForView(array $table): array
+    {
+        $table['relationshipColumns'] = []; $table['foreignKeyCount'] = 0; $table['incidentCount'] = 0;
+        foreach ($this->canvasProjection()['foreignKeys'] as $key) {
+            if ($key['fromTable'] === $table['id']) $table['incidentCount']++;
+            if ($key['toTable'] === $table['id']) $table['incidentCount']++;
+        }
+        foreach ($this->graphKeys() as $key) {
+            if ($key['fromTable'] === $table['id']) { $table['relationshipColumns'][] = $key['fromColumn']; $table['foreignKeyCount']++; }
+            if ($key['toTable'] === $table['id']) $table['relationshipColumns'][] = $key['toColumn'];
+        }
+        $table['relatedTables'] = $this->canvasProjection()['boundary'][$table['id']] ?? [];
+        return $table;
+    }
+
+    #[Renderless]
+    public function setGlobalView(string $mode): void
+    {
+        abort_unless(in_array($mode, RelationalViewState::MODES, true), 422);
+        $this->tableView['defaultMode'] = $mode; $this->tableView['overrides'] = [];
+        $this->persistView();
+    }
+
+    #[Renderless]
+    public function setTableView(string $id, string $mode): void
+    {
+        abort_unless(in_array($mode, RelationalViewState::MODES, true) && in_array($id, array_column($this->tables, 'id'), true), 422);
+        $this->tableView['overrides'][$id] = $mode;
+        $this->persistView();
+    }
+
+    #[Renderless]
+    public function setViewOption(string $option, bool $enabled): void
+    {
+        abort_unless(in_array($option, ['groupParallelRelationships', 'showColumnNamesOnEdges', 'semanticZoom'], true), 422);
+        $this->tableView[$option] = $enabled;
+        $this->persistView();
+    }
+
+    private function persistView(): void
+    {
+        $diagram = Diagram::query()->whereKey($this->diagramId)->where('type', Diagram::TYPE_RELATIONAL)
+            ->where('source_diagram_id', $this->sourceDiagramId)->firstOrFail();
+        $data = $diagram->data ?? [];
+        $data['visualization']['tableView'] = $this->tableView;
+        $diagram->update(['data' => $data]);
     }
 
     private function buildVisibleEdges(): array
@@ -633,15 +780,17 @@ class RelationalBoard extends Component
     {
         $report = $this->sourceDiagramId === null ? ['outdated' => false, 'changes' => []] : $drift->report($this->sourceDiagramData(), [
             'dialect' => $this->dialect,
-            'tables' => $this->tables,
-            'foreignKeys' => $this->foreignKeys,
+            'tables' => $this->graphTables(),
+            'foreignKeys' => $this->graphKeys(),
             'customized' => $this->isCustomized,
             'sourceFingerprint' => $this->sourceFingerprint,
         ]);
 
+        $nodes = $this->buildNodes(); $edges = $this->buildVisibleEdges();
+        $this->reduceCanvasPayload();
         return view('erd::livewire.relational-board', [
-            'nodes' => $this->buildNodes(),
-            'edges' => $this->buildVisibleEdges(),
+            'nodes' => $nodes,
+            'edges' => $edges,
             'isOutdated' => $report['outdated'],
             'drift' => $report['changes'],
         ]);
@@ -658,6 +807,10 @@ class RelationalBoard extends Component
 
     private function fillFromData(array $data): void
     {
+        $this->canvasPayloadReduced = false;
+        $this->canvasTableIds = $data['visualization']['canvas']['tableIds'] ?? null;
+        $this->tableGroups = $data['visualization']['canvas']['groups'] ?? [];
+        $this->tableView = RelationalViewState::normalize($data['visualization']['tableView'] ?? []);
         $this->tables = array_values($data['tables'] ?? []);
         $this->foreignKeys = array_values($data['foreignKeys'] ?? []);
         $this->warnings = array_values($data['warnings'] ?? []);
@@ -675,7 +828,7 @@ class RelationalBoard extends Component
             ->where('source_diagram_id', $this->sourceDiagramId)
             ->firstOrFail();
 
-        if ($this->sourceDiagramId === null) {
+        if ($markCustomized && $this->sourceDiagramId === null) {
             $editor = new RelationalStructureEditor($this->tables, $this->foreignKeys);
             $editor->refreshCardinalities();
             $this->tables = $editor->tables;
@@ -719,7 +872,7 @@ class RelationalBoard extends Component
         // Replacing all nodes leaves x-for with old references for unchanged IDs.
         // Update those nodes individually to keep their controls reactive.
         $nodes = $this->buildNodes();
-        $previousTableIds ??= array_column($this->tables, 'id');
+        $previousTableIds ??= $this->canvasTableIds ?? array_column($this->tables, 'id');
         $currentTableIds = array_column($nodes, 'id');
         $removed = array_values(array_diff($previousTableIds, $currentTableIds));
         if ($removed !== []) {

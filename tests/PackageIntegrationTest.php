@@ -581,6 +581,7 @@ class PackageIntegrationTest extends TestCase
             ->call('importProject')
             ->set('importJson', $json)
             ->call('importProject')
+            ->call('importProject')
             ->assertSet('importError', '')
             ->assertRedirect(route('erd.boards.relational', Diagram::sole()));
 
@@ -598,8 +599,42 @@ class PackageIntegrationTest extends TestCase
         Livewire::test(ProjectDashboard::class)
             ->set('importJson', $board->instance()->getJsonPreviewProperty())
             ->call('importProject')
+            ->call('importProject')
             ->assertRedirect();
         $this->assertSame($data, Diagram::latest('id')->first()->data);
+    }
+
+    public function test_file_imports_require_table_selection_and_preserve_the_complete_model(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        foreach (['sql', 'json'] as $format) {
+            $raw = $format === 'sql' ? file_get_contents(__DIR__.'/Fixtures/scalable-visualization.sql') : file_get_contents(__DIR__.'/Fixtures/relational-model.json');
+            $action = $format === 'sql' ? 'importSqlProject' : 'importProject';
+            $component = Livewire::test(ProjectDashboard::class)->call('toggleImport', $format)
+                ->set($format === 'sql' ? 'importSql' : 'importJson', $raw);
+            if ($format === 'sql') $component->set('importDialect', 'sqlite');
+            $before = Diagram::count();
+            $component->call($action)->assertNoRedirect()->assertSet('fileSelectionReady', true);
+            $this->assertSame($before, Diagram::count());
+            $catalog = $component->get('fileTableCatalog');
+            $component->set('importTables', [])->call($action)->assertNoRedirect();
+            $component->set('importTables', ['unknown'])->call($action)->assertNoRedirect();
+            $component->set('importTables', [$catalog[0]['id']])->set('importGroupName', 'Focus')->call($action)->assertRedirect();
+            $diagram = Diagram::latest('id')->first();
+            $this->assertCount(count($catalog), $diagram->data['tables']);
+            $this->assertSame([$catalog[0]['id']], $diagram->data['visualization']['canvas']['tableIds']);
+            Livewire::test(RelationalBoard::class, ['diagram' => $diagram])->assertCount('tables', 1);
+        }
+    }
+
+    public function test_changed_file_requires_a_fresh_selection(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        Livewire::test(ProjectDashboard::class)->call('toggleImport', 'sql')->set('importDialect', 'sqlite')
+            ->set('importSql', 'CREATE TABLE users (id INTEGER PRIMARY KEY);')->call('importSqlProject')
+            ->set('importSql', 'CREATE TABLE companies (id INTEGER PRIMARY KEY);')->call('importSqlProject')
+            ->assertNoRedirect()->assertSet('fileTableCatalog.0.name', 'companies');
+        $this->assertSame(0, Diagram::count());
     }
 
     public function test_invalid_relational_json_does_not_create_diagrams(): void
@@ -1010,6 +1045,143 @@ class PackageIntegrationTest extends TestCase
             ->assertNotDispatched('flow:fromObject');
         $this->assertCount(2, $board->effects['dispatches']);
         $this->assertArrayNotHasKey('html', $board->effects);
+    }
+
+    public function test_visual_preferences_are_separate_and_arrange_preserves_structure_and_sql(): void
+    {
+        $data = json_decode(file_get_contents(__DIR__.'/Fixtures/relational-model.json'), true);
+        $diagram = Diagram::create(['name' => 'Views', 'type' => Diagram::TYPE_RELATIONAL, 'data' => $data]);
+        $board = Livewire::test(RelationalBoard::class, ['diagram' => $diagram]);
+        $originalTables = $board->get('tables');
+        $originalKeys = $board->get('foreignKeys');
+        $generator = new \Makermind\Erd4dev\Services\RelationalSqlGenerator;
+        $sql = $generator->generate(['dialect' => $board->get('dialect'), 'tables' => $originalTables, 'foreignKeys' => $originalKeys]);
+        $board->assertSet('tableView.defaultMode', 'compact');
+        foreach ($board->instance()->buildNodes() as $node) $this->assertSame('compact', $node['data']['viewMode']);
+        $id = $originalTables[0]['id'];
+        $board->call('setTableView', $id, 'full')->assertSet('tableView.overrides.'.$id, 'full');
+        $this->assertArrayNotHasKey('html', $board->effects);
+        $board->call('setGlobalView', 'keys')->assertSet('tableView.overrides', []);
+        $board->call('setViewOption', 'groupParallelRelationships', true);
+        $this->assertSame($data['tables'], $diagram->fresh()->data['tables']);
+        $this->assertSame($data['foreignKeys'], $diagram->fresh()->data['foreignKeys']);
+        $board->call('organizeBoard');
+        $this->assertSame($originalKeys, $board->get('foreignKeys'));
+        $withoutPositions = fn ($tables) => array_map(function ($table) { unset($table['x'], $table['y']); return $table; }, $tables);
+        $this->assertSame($withoutPositions($originalTables), $withoutPositions($board->get('tables')));
+        $this->assertSame($sql, $generator->generate(['dialect' => $board->get('dialect'), 'tables' => $board->get('tables'), 'foreignKeys' => $board->get('foreignKeys')]));
+        Livewire::test(RelationalBoard::class, ['diagram' => $diagram->fresh()])->assertSet('tableView.defaultMode', 'keys')->assertSet('tableView.groupParallelRelationships', true);
+    }
+
+    public function test_performance_fixture_supports_500_tables_without_changing_import_limits(): void
+    {
+        $this->artisan('erd:seed-performance', ['--tables' => '500'])->assertSuccessful();
+        $data = Diagram::where('name', 'Performance: 500 tables')->firstOrFail()->data;
+        $this->assertCount(500, $data['tables']); $this->assertCount(499, $data['foreignKeys']);
+        $ids = array_column($data['tables'], 'id');
+        $this->assertCount(500, array_unique($ids));
+        foreach ($data['foreignKeys'] as $key) { $this->assertContains($key['fromTable'], $ids); $this->assertContains($key['toTable'], $ids); }
+    }
+
+    public function test_canvas_selection_reveals_neighbors_without_publishing_unloaded_columns_or_losing_edits(): void
+    {
+        $data = (new \Makermind\Erd4dev\Support\SqlDiagramImporter)->parse(file_get_contents(__DIR__.'/Fixtures/scalable-visualization.sql'), 'sqlite')['relational'];
+        $data = \Makermind\Erd4dev\Support\RelationalCanvas::initialSelection($data, ['users'], 'People');
+        $diagram = Diagram::create(['name' => 'Focused graph', 'type' => Diagram::TYPE_RELATIONAL, 'data' => $data]);
+        $ids = array_column($data['tables'], 'id', 'name');
+        $board = Livewire::test(RelationalBoard::class, ['diagram' => $diagram]);
+        $this->assertSame([$ids['users']], array_column($board->get('tables'), 'id'));
+        $this->assertCount(1, $board->instance()->buildNodes());
+        $this->assertStringNotContainsString('created_by', json_encode($board->get('tables')));
+        $board->assertDontSee('created_by')->assertDontSee('reviewer_id');
+        $this->assertSame($ids['orders'], $board->instance()->buildNodes()[0]['data']['relatedTables'][0]['id']);
+        $before = $diagram->fresh()->data;
+        $board->call('revealRelatedTable', $ids['users'], $ids['orders']);
+        $this->assertSame([$ids['users'], $ids['orders']], array_column($board->get('tables'), 'id'));
+        $this->assertCount(3, $board->instance()->buildEdges());
+        $board->call('revealRelatedTable', $ids['users'], $ids['orders']);
+        $this->assertCount(2, $board->instance()->buildNodes());
+        $board->call('renameTable', $ids['orders'], 'orders_changed');
+        $saved = $diagram->fresh()->data;
+        $this->assertCount(count($before['tables']), $saved['tables']);
+        $this->assertCount(count($before['foreignKeys']), $saved['foreignKeys']);
+        $this->assertContains('items', array_column($saved['tables'], 'name'));
+        $this->assertContains('orders_changed', array_column($saved['tables'], 'name'));
+        $board->call('save');
+        $this->assertCount(count($before['tables']), $diagram->fresh()->data['tables']);
+        Livewire::test(RelationalBoard::class, ['diagram' => $diagram->fresh()])->assertSet('canvasTableIds', [$ids['users'], $ids['orders']]);
+    }
+
+    public function test_one_time_import_lists_tables_and_preserves_unselected_relationships(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        config(['erd.ad_hoc_import' => true]);
+        Schema::create('focus_people', fn ($table) => $table->id());
+        Schema::create('focus_companies', function ($table) { $table->id(); $table->foreignId('person_id')->constrained('focus_people'); });
+        $database = DB::connection();
+        $manager = DB::partialMock();
+        $manager->shouldReceive('connectUsing')->twice()->andReturn($database);
+        $base = ['driver' => 'pgsql', 'host' => 'db.example.com', 'username' => 'reader', 'password' => 'private-import-canary',
+            'database' => 'example', 'tls' => 'verify', 'hide_laravel' => 1];
+        $this->postJson('/erd/import/database', $base + ['action' => 'tables'])->assertOk()
+            ->assertJsonFragment(['tables' => ['focus_companies', 'focus_people']])->assertDontSee('private-import-canary')->assertDontSee('person_id');
+        $this->postJson('/erd/import/database', $base + ['action' => 'import', 'name' => 'Focused database',
+            'table_scope' => 'selected', 'tables' => ['focus_people'], 'table_group_name' => 'People'])
+            ->assertOk()->assertJsonStructure(['redirect'])->assertDontSee('private-import-canary');
+        $diagram = Diagram::where('name', 'Focused database')->firstOrFail();
+        $this->assertContains('focus_companies', array_column($diagram->data['tables'], 'name'));
+        $this->assertCount(1, $diagram->data['foreignKeys']);
+        $this->assertCount(1, $diagram->data['visualization']['canvas']['tableIds']);
+        $this->assertSame('People', $diagram->data['visualization']['canvas']['groups'][0]['name']);
+        $this->assertStringNotContainsString('private-import-canary', $diagram->toJson());
+    }
+
+    public function test_configured_connection_catalog_and_group_selection_are_validated(): void
+    {
+        Schema::create('focus_users', fn ($table) => $table->id());
+        Schema::create('focus_orders', function ($table) { $table->id(); $table->foreignId('user_id')->constrained('focus_users'); });
+        config(['erd.import_connections' => ['testing']]);
+        $dashboard = Livewire::test(ProjectDashboard::class)->set('importConnection', 'testing')->call('browseImportTables');
+        $this->assertContains('focus_users', $dashboard->get('importTableCatalog'));
+        $dashboard->set('importTables', ['focus_users'])->set('importGroupName', 'Account')->set('importProjectName', 'Focused configured')->call('importDatabaseProject');
+        $diagram = Diagram::where('name', 'Focused configured')->firstOrFail();
+        $this->assertCount(2, $diagram->data['tables']);
+        $this->assertCount(1, $diagram->data['visualization']['canvas']['tableIds']);
+        $board = Livewire::test(RelationalBoard::class, ['diagram' => $diagram])->call('openTablePicker');
+        $ids = array_column($diagram->data['tables'], 'id', 'name');
+        $board->set('canvasDraft', [$ids['focus_users'], $ids['focus_orders']])->set('newTableGroupName', 'Accounts and orders')->call('saveCanvasGroup');
+        $this->assertCount(2, $board->get('tableGroups'));
+        $board->set('canvasDraft', ['another-project-id'])->call('applyCanvasSelection')->assertHasErrors('canvasDraft');
+        $this->assertCount(1, $diagram->fresh()->data['visualization']['canvas']['tableIds']);
+        $board->set('canvasDraft', [$ids['focus_orders']])->call('applyCanvasSelection');
+        $this->assertSame([$ids['focus_orders']], array_column($board->get('tables'), 'id'));
+        $board->call('revealRelatedTable', $ids['focus_orders'], $ids['focus_users']);
+        $this->assertCount(2, $board->get('tables'));
+    }
+
+    public function test_partial_canvas_delete_targets_the_correct_visible_relationship_and_exports_full_model(): void
+    {
+        $data = (new \Makermind\Erd4dev\Support\SqlDiagramImporter)->parse(file_get_contents(__DIR__.'/Fixtures/scalable-visualization.sql'), 'sqlite')['relational'];
+        $data = \Makermind\Erd4dev\Support\RelationalCanvas::initialSelection($data, ['items', 'order_items']);
+        $diagram = Diagram::create(['name' => 'Partial edits', 'type' => Diagram::TYPE_RELATIONAL, 'data' => $data]);
+        $board = Livewire::test(RelationalBoard::class, ['diagram' => $diagram]);
+        $this->assertCount(5, json_decode($board->instance()->getJsonPreviewProperty(), true)['tables']);
+        $edge = $board->instance()->buildEdges()[0];
+        $board->call('deleteSelection', [], [$edge['id']]);
+        $saved = $diagram->fresh()->data;
+        $this->assertCount(5, $saved['tables']);
+        $this->assertCount(6, $saved['foreignKeys']);
+        $this->assertNotContains($edge['data']['foreignKeyId'], array_column($saved['foreignKeys'], 'id'));
+        $this->assertContains($data['foreignKeys'][0]['id'], array_column($saved['foreignKeys'], 'id'));
+    }
+
+    public function test_configured_database_selection_rejects_dsn_fragments(): void
+    {
+        config(['erd.import_connections' => ['testing']]);
+        foreach (["app;sslmode=disable", "app' host=elsewhere", "app\n", 'app\\path'] as $name) {
+            try { (new DatabaseDiagramImporter)->catalog('testing', $name); $this->fail('Expected invalid database name'); }
+            catch (\InvalidArgumentException $error) { $this->assertSame('Choose a valid database name from this connection.', $error->getMessage()); }
+        }
     }
 
 }

@@ -9,6 +9,7 @@ use Illuminate\Validation\Rule;
 use Makermind\Erd4dev\Models\Diagram;
 use Makermind\Erd4dev\Support\DatabaseDiagramImporter;
 use Makermind\Erd4dev\Support\LaravelTableFilter;
+use Makermind\Erd4dev\Support\RelationalCanvas;
 use RuntimeException;
 use Throwable;
 
@@ -33,11 +34,15 @@ final class AdHocImportController
         $sqlite = $request->input('driver') === 'sqlite';
         $oracle = $request->input('driver') === 'oracle';
         $validator = validator($request->all(), [
-            'action' => 'required|in:test,list,import',
+            'action' => 'required|in:test,list,tables,import',
+            'table_scope' => 'nullable|in:all,selected',
+            'tables' => 'nullable|array|max:250',
+            'tables.*' => 'string|max:512',
+            'table_group_name' => 'nullable|string|max:60',
             'driver' => 'required|in:mysql,mariadb,pgsql,sqlsrv,sqlite,aurora-mysql,oracle',
             'host' => ['required_unless:driver,sqlite', 'nullable', 'string', 'max:253', 'regex:/\A[a-zA-Z0-9.:-]+\z/'],
             'port' => 'nullable|integer|between:1,65535',
-            'database' => [Rule::requiredIf($oracle || (! $sqlite && $request->input('action') === 'import')), 'nullable', 'max:128', ($oracle ? 'regex:/\A[a-zA-Z0-9._-]+\z/' : 'regex:/\A[^;\'\\\\\x00-\x1f]+\z/')],
+            'database' => [Rule::requiredIf($oracle || (! $sqlite && in_array($request->input('action'), ['tables', 'import'], true))), 'nullable', 'max:128', ($oracle ? 'regex:/\A[a-zA-Z0-9._-]+\z/' : 'regex:/\A[^;\'\\\\\x00-\x1f]+\z/')],
             'username' => 'required_unless:driver,sqlite|nullable|string|max:128',
             'password' => 'nullable|string|max:16384',
             'auth_mode' => 'nullable|in:password,iam',
@@ -166,6 +171,11 @@ final class AdHocImportController
                     throw new RuntimeException('TLS was not negotiated.');
                 }
             }
+            if ($input['action'] === 'tables') {
+                $names = $importer->catalogConnection($connection);
+                if ($input['hide_laravel'] ?? false) $names = array_values(array_filter($names, fn ($name) => !(new LaravelTableFilter)->isInternal($name)));
+                return response()->json(['tables' => $names]);
+            }
             if ($input['action'] === 'list') {
                 if ($oracle) {
                     return response()->json(['error' => 'Enter the Oracle service/PDB name; service discovery is not supported.'], 422);
@@ -197,6 +207,10 @@ final class AdHocImportController
                 } catch (\InvalidArgumentException $exception) {
                     return response()->json(['error' => $exception->getMessage()], 422);
                 }
+            }
+            if (($input['table_scope'] ?? 'all') === 'selected') {
+                try { $data = RelationalCanvas::initialSelection($data, $input['tables'] ?? [], $input['table_group_name'] ?? ''); }
+                catch (\InvalidArgumentException $error) { return response()->json(['error' => $error->getMessage()], 422); }
             }
             $stage = 'save';
             $diagram = Diagram::create(['name' => trim($input['name']), 'type' => Diagram::TYPE_RELATIONAL, 'data' => $data]);

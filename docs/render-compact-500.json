@@ -1,0 +1,19 @@
+{
+  "url": "http://127.0.0.1:18080/erd/boards/relational/6",
+  "readyMs": 18962,
+  "nodes": 500,
+  "edges": 499,
+  "snapshotBytes": [
+    1832450
+  ],
+  "maxLongTaskMs": 4068,
+  "totalLongTaskMs": 9724,
+  "maxFrameGapMs": 4216.5,
+  "progressiveCounts": [
+    2,
+    4,
+    5,
+    7,
+    8
+  ]
+}

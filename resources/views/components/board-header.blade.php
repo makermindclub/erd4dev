@@ -59,11 +59,12 @@
                     <a wire:navigate href="{{ route('erd.boards.er', $sourceDiagramId) }}">ER model</a>
                 @endif
                 <a class="is-active" aria-current="page">Relational model</a>
+                {{ $modelNotice ?? '' }}
             @endif
         </nav>
 
         <div class="board-toolbar-actions">
-            <button type="button" class="board-toolbar-button" wire:click="organizeBoard" wire:loading.attr="disabled" wire:target="organizeBoard" title="Arrange board">
+            <button type="button" class="board-toolbar-button" @if ($isEr) wire:click="organizeBoard" @else @click="arrangeRelational()" @endif wire:loading.attr="disabled" wire:target="organizeBoard" title="Arrange board">
                 <span wire:loading.remove wire:target="organizeBoard">Arrange</span>
                 <span wire:loading wire:target="organizeBoard">Arranging…</span>
             </button>
@@ -96,7 +97,7 @@
                     @unless ($isEr)
                         <button type="button" class="board-menu-compact" wire:click="openStructureEditor" @click="$el.closest('details').open = false">Relationships</button>
                     @endunless
-                    <button type="button" class="board-menu-compact" wire:click="organizeBoard" @click="$el.closest('details').open = false">Arrange</button>
+                    <button type="button" class="board-menu-compact" @if ($isEr) wire:click="organizeBoard" @endif @click="@unless ($isEr) arrangeRelational(); @endunless $el.closest('details').open = false">Arrange</button>
                     <button type="button" class="board-menu-save" wire:click="save" @click="$el.closest('details').open = false">Save</button>
                     @unless ($isEr)
                         @if ($showLaravelTablesToggle)

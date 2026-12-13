@@ -66,13 +66,13 @@ Configuration controls the domain, middleware and storage table. The `/erd` pref
 
 ## Modeling and importing
 
-JSON import automatically detects ER diagrams and relational models exported by the editor, preserving their structure and opening the appropriate board. Invalid references are rejected before creating a project. JSON files are limited to 2 MB.
+JSON import automatically detects ER diagrams and relational models exported by the editor, preserving their structure and opening the appropriate board. Invalid references are rejected before creating a project. JSON files are limited to 2 MB. Relational JSON and SQL files open a table-selection step after parsing: search, select all or a subset, and optionally save the initial group before creating the project. Unselected tables stay in the saved model and can be revealed later from the canvas. ER JSON keeps the existing conceptual import flow.
 
 Start with an ER model and generate a linked relational model, or import SQL/database metadata directly into an independent editable relational board. Structural changes to linked models belong in the ER source.
 
 SQL is parsed as text and never executed. In Composer installations, database import uses the host Laravel default connection from `config/database.php`, including its existing `.env`, URL, TLS and credentials. No credentials form or connection selector is shown for this single connection. To expose additional configured connections, publish `erd-config` and set `import_connections` in `config/erd.php` to an explicit array of connection names. Only those names with a database or URL configured are offered; credentials are never sent to the browser. `package.json` builds frontend assets and does not configure database access. Database import reads schema metadata only. Supported Laravel native drivers (SQLite, MySQL/MariaDB, PostgreSQL and SQL Server). SQLite, PostgreSQL and MariaDB have been exercised against real databases. MySQL 8.0, SQL Server 2022 and Oracle Free 23 have also been exercised against local database fixtures.
 
-MySQL/MariaDB snapshots are restricted to the selected connection database before applying the 250-table limit. Database imports keep tables and columns when an FK cannot be represented: a missing/external table or column, a destination without a complete primary/unique key, or an overlapping reference is omitted with a specific warning. They never invent uniqueness or modify source records. Saved warnings appear under **Import notes** on the relational board. SQL file imports remain strict and reject incompatible references.
+MySQL/MariaDB snapshots are restricted to the selected connection database before applying the 250-table limit. Database imports keep tables and columns when an FK cannot be represented: a missing/external table or column, a destination without a complete primary/unique key, or an overlapping reference is omitted with a specific warning. They never invent uniqueness or modify source records. Saved warnings appear in **Notices**, beside **Relational model** in the header. This popup also shows model origin and any pending ER changes, leaving the canvas clear. SQL file imports remain strict and reject incompatible references.
 
 Snapshots contain tables, columns, primary/unique keys and foreign keys. Data, defaults, checks, views, routines, ordinary indexes, collations and referential actions are outside the diagram representation. Unsupported structures are reported. Editing a snapshot changes only the saved diagram, never the source tables or records. Diagram records themselves use the host application's configured storage database.
 
@@ -207,7 +207,7 @@ npm run build
 
 ### One-time database import
 
-In Docker standalone mode, **Database** opens a dedicated one-time connection page. The diagram storage database is not offered as an import source. Choose a database engine, a reachable host/IP, port and database credentials. SQLite uses a temporary database-file upload instead of network credentials. Oracle requires a service/PDB name and imports only the connected user’s current schema. **Test connection** checks access; **Browse databases** lists up to 250 visible databases without creating a project. PostgreSQL uses `postgres` for discovery when the database is blank; enter an accessible database if your account cannot connect there. Enter a database and project name, then choose **Import schema**.
+In Docker standalone mode, **Database** opens a dedicated one-time connection page. The diagram storage database is not offered as an import source. Choose a database engine, a reachable host/IP, port and database credentials. SQLite uses a temporary database-file upload instead of network credentials. Oracle requires a service/PDB name and imports only the connected user’s current schema. **Test connection** checks access; **Browse databases** lists up to 250 visible databases without creating a project. PostgreSQL uses `postgres` for discovery when the database is blank; enter an accessible database if your account cannot connect there. Enter a database and project name. To start with a smaller canvas, choose **Selected tables**, load the table list, and select the tables you need; you can also name this selection as a group. Then choose **Import schema**.
 
 PostgreSQL and MySQL/MariaDB support verified TLS using the Docker system CA bundle, a custom PEM CA bundle, or mutual TLS with client certificate and unencrypted private key. Verification checks the server identity; use the hostname on the certificate. PostgreSQL also offers encryption without identity verification. Unencrypted transport is an explicit option with a warning. MySQL imports verify that TLS was actually negotiated before proceeding.
 
@@ -297,3 +297,16 @@ ERD4Dev was developed by the following students of the Technical Program in Info
 - Cleber Raniele Firmino da Silva Júnior
 
 The project was developed under the coordination and supervision of Professor Giovane Montine Moreira Gurgel.
+
+
+## Relational table views and intelligent Arrange
+
+Relational diagrams open in **Compact View** by default. Use **Table View** to show keys or all columns, or expand a single table using its header control. Full View preserves the existing editors. View preferences are saved per diagram; SQL and structural JSON retain every column.
+
+Arrange organizes the relational graph using local hubs, structural pivot hints, disconnected components and measured table sizes. Connections use obstacle-aware orthogonal routes with distributed border ports; select or focus an arrow to inspect its FK columns. Optional column labels, compatible relationship grouping and semantic zoom are available in Table View.
+
+Use **Tables** to search, select and save named groups of tables for the canvas. Database import also lets you browse databases on an allowed connection and select an initial set of tables. Related tables outside the selection appear under each table’s **↗ related** connector: click a name or drag its connector into the canvas to reveal it without rearranging existing tables. The initial import reads and saves the full schema snapshot on the server; only selected table details and their internal relationships are sent to the canvas. SQL, JSON and Blueprint output retain the complete model, subject to the existing Laravel-table filters. Revealing a table uses the saved snapshot and does not reconnect to the source database.
+
+Relationship details open after a short hover and stay stationary. Click a relationship to pin its details at the canvas corner; close the card or press Escape to dismiss it.
+
+The relational editor uses arrows with textual cardinalities. The ER editor uses Crow’s Foot. See [implementation and local validation](docs/scalable-relational-visualization.md) for architecture, measurements and review boundaries.

@@ -16,6 +16,7 @@ use Makermind\Erd4dev\Services\RelationalDiagramDriftAnalyzer;
 use Makermind\Erd4dev\Support\DatabaseDiagramImporter;
 use Makermind\Erd4dev\Support\JsonDiagramImporter;
 use Makermind\Erd4dev\Support\LaravelTableFilter;
+use Makermind\Erd4dev\Support\RelationalCanvas;
 use Makermind\Erd4dev\Support\SqlDiagramImporter;
 
 #[Layout('erd::layouts.app')]
@@ -36,6 +37,95 @@ class ProjectDashboard extends Component
     public string $importSql = '';
 
     public string $importConnection = '';
+    public string $importDatabase = '';
+    #[\Livewire\Attributes\Locked]
+    public array $importDatabases = [];
+    #[\Livewire\Attributes\Locked]
+    public array $importTableCatalog = [];
+    public array $importTables = [];
+    public string $importTableScope = 'all';
+    public string $importGroupName = '';
+    #[\Livewire\Attributes\Locked]
+    public bool $fileSelectionReady = false;
+    #[\Livewire\Attributes\Locked]
+    public array $fileTableCatalog = [];
+    #[\Livewire\Attributes\Locked]
+    public string $fileSelectionHash = '';
+
+    public function backToImportFile(): void
+    {
+        $this->fileSelectionReady = false; $this->fileTableCatalog = []; $this->fileSelectionHash = '';
+        $this->importTables = []; $this->importGroupName = ''; $this->importError = '';
+    }
+
+    private function fileHash(string $format): string
+    {
+        return hash('sha256', $format.'|'.$this->importDialect.'|'.($format === 'sql' ? $this->importSql : $this->importJson));
+    }
+
+    public function prepareFileImport(): void
+    {
+        $this->backToImportFile();
+        try {
+            $data = $this->importFormat === 'sql'
+                ? (new SqlDiagramImporter)->parse($this->importSql, $this->importDialect ?: null)['relational']
+                : JsonDiagramImporter::parse($this->importJson);
+            if (isset($data['tables']) && $data['tables'] !== []) $this->stageFileTables($data, $this->importFormat);
+        } catch (InvalidArgumentException $error) { $this->importError = $error->getMessage(); }
+    }
+
+    private function stageFileTables(array $data, string $format): bool
+    {
+        if ($data['tables'] === []) return true;
+        if ($this->fileSelectionReady && hash_equals($this->fileSelectionHash, $this->fileHash($format))) return true;
+        $this->fileTableCatalog = array_map(fn ($t) => ['id' => $t['id'], 'name' => $t['name'], 'columns' => count($t['columns'])], $data['tables']);
+        $this->importTables = array_column($data['tables'], 'id');
+        $this->fileSelectionHash = $this->fileHash($format); $this->fileSelectionReady = true;
+        return false;
+    }
+
+    private function selectFileTables(array $data): array
+    {
+        if ($data['tables'] === []) return $data;
+        $this->validate(['importGroupName' => 'string|max:60']);
+        $ids = RelationalCanvas::validateIds($data['tables'], $this->importTables);
+        $name = trim($this->importGroupName);
+        if (count($ids) !== count($data['tables']) || $name !== '') {
+            $data['visualization']['canvas'] = ['tableIds' => $ids, 'groups' => $name === '' ? [] : [['id' => 'initial', 'name' => $name, 'tableIds' => $ids]]];
+        }
+        return $data;
+    }
+
+    public function updatedImportConnection(): void
+    {
+        $this->importDatabase = ''; $this->importDatabases = []; $this->updatedImportDatabase();
+    }
+
+    public function updatedImportDatabase(): void
+    {
+        $this->importTableCatalog = []; $this->importTables = []; $this->importTableScope = 'all';
+    }
+
+    public function browseImportDatabases(DatabaseDiagramImporter $importer): void
+    {
+        $this->importError = '';
+        try { $this->importDatabases = $importer->databases($this->importConnection); }
+        catch (InvalidArgumentException $error) { $this->importError = $error->getMessage(); }
+        catch (\Throwable) { $this->importError = 'Could not list databases. Check connection settings and permissions.'; }
+    }
+
+    public function browseImportTables(DatabaseDiagramImporter $importer): void
+    {
+        $this->importError = '';
+        try {
+            $tables = $importer->catalog($this->importConnection, $this->importDatabase ?: null);
+            $filter = new \Makermind\Erd4dev\Support\LaravelTableFilter;
+            $prefix = (string) config("database.connections.{$this->importConnection}.prefix", '');
+            $this->importTableCatalog = array_values(array_filter($tables, fn ($name) => !$this->hideLaravelTablesOnImport || !$filter->isInternal($name, $prefix)));
+            $this->importTables = $this->importTableCatalog; $this->importTableScope = 'selected';
+        } catch (InvalidArgumentException $error) { $this->importError = $error->getMessage(); }
+        catch (\Throwable) { $this->importError = 'Could not list tables. Check connection settings and permissions.'; }
+    }
 
     public bool $hideLaravelTablesOnImport = true;
 
@@ -109,6 +199,7 @@ class ProjectDashboard extends Component
             $default = config('database.default');
             $this->importConnection = array_key_exists($default, $connections) ? $default : (array_key_first($connections) ?? '');
         }
+        $this->backToImportFile();
         $this->showImport = ! $this->showImport || $this->importFormat !== $format;
         $this->importFormat = in_array($format, ['sql', 'database'], true) ? $format : 'json';
         $this->importError = '';
@@ -128,6 +219,8 @@ class ProjectDashboard extends Component
 
         try {
             $data = $importer->parse($this->importSql, $this->importDialect ?: null);
+            if (!$this->stageFileTables($data['relational'], 'sql')) return;
+            $data['relational'] = $this->selectFileTables($data['relational']);
         } catch (InvalidArgumentException $exception) {
             $this->importError = $exception->getMessage();
 
@@ -154,11 +247,13 @@ class ProjectDashboard extends Component
         $this->validateOnly('importProjectName');
         $this->importError = '';
         try {
-            $data = $importer->import($this->importConnection);
+            $this->validate(['importTableScope' => 'in:all,selected', 'importTables' => 'array|max:250', 'importTables.*' => 'string|max:512', 'importGroupName' => 'string|max:60']);
+            $data = $importer->import($this->importConnection, $this->importDatabase ?: null);
             if ($this->hideLaravelTablesOnImport) {
                 $prefix = (string) config("database.connections.{$this->importConnection}.prefix", '');
                 $data = (new LaravelTableFilter)->snapshot($data, $prefix);
             }
+            if ($this->importTableScope === 'selected') $data = RelationalCanvas::initialSelection($data, $this->importTables, $this->importGroupName);
         } catch (InvalidArgumentException $exception) {
             $this->importError = $exception->getMessage();
 
@@ -187,6 +282,10 @@ class ProjectDashboard extends Component
 
         try {
             $data = JsonDiagramImporter::parse($this->importJson);
+            if (array_key_exists('tables', $data)) {
+                if (!$this->stageFileTables($data, 'json')) return;
+                $data = $this->selectFileTables($data);
+            }
         } catch (InvalidArgumentException $exception) {
             $this->importError = $exception->getMessage();
 

@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+const browser=await chromium.launch({args:['--no-sandbox']});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(30000);
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(process.argv[2]);
+ await page.waitForFunction(()=>document.querySelectorAll('[data-flow-node-id]').length===1);
+ assert.equal(await page.locator('.rel-table-shell').count(),1);
+ const initial=await page.evaluate(()=>{const root=document.querySelector('[wire\\:snapshot]');return root.getAttribute('wire:snapshot');});
+ assert.ok(!initial.includes('created_by'),'unloaded column metadata must stay out of the snapshot');
+ const node=page.locator('[data-flow-node-id]').first();
+ await node.getByRole('button',{name:'Reveal related tables for users',exact:true}).click();
+ await node.getByRole('button',{name:'Reveal orders',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelectorAll('[data-flow-node-id]').length===2);
+ const positions=await page.evaluate(()=>{const f=window.Alpine.$data(document.querySelector('.flow-container'));return f.nodes.map(n=>[n.id,n.position]);});
+ const orders=page.locator('[data-flow-node-id]').filter({has:page.locator('.rel-node-title strong', {hasText:'orders'})});
+ await orders.getByRole('button',{name:'Reveal related tables for orders',exact:true}).click();
+ const connector=orders.getByRole('button',{name:'Reveal order_items',exact:true});
+ await connector.scrollIntoViewIfNeeded();
+ const bounds=await connector.boundingBox();
+ await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await page.mouse.down();
+ await page.mouse.move(bounds.x+350,bounds.y+100,{steps:12});
+ const ghost=await orders.locator('.rel-related-ghost').boundingBox();assert.ok(ghost);
+ assert.ok(Math.abs(ghost.x+ghost.width/2-(bounds.x+350))<6,'drag preview follows the pointer in canvas space');
+ assert.ok(Math.abs(ghost.y+ghost.height/2-(bounds.y+100))<6);await page.mouse.up();
+ await page.waitForFunction(()=>document.querySelectorAll('[data-flow-node-id]').length===3);
+ const after=await page.evaluate(()=>{const f=window.Alpine.$data(document.querySelector('.flow-container'));return f.nodes.map(n=>[n.id,n.position]);});
+ for(const[id,p]of positions)assert.deepEqual(after.find(n=>n[0]===id)[1],p,'revealing must not rearrange existing tables');
+ // Open a relationship with intent, then cross the same label without chasing the cursor.
+ const label=page.locator('.erd-relational-label').first();await label.scrollIntoViewIfNeeded();await label.hover();
+ await page.locator('.rel-relationship-tooltip').waitFor();
+ const box1=await page.locator('.rel-relationship-tooltip').boundingBox();
+ const box=await label.boundingBox();await page.mouse.move(box.x+2,box.y+box.height/2);await page.waitForTimeout(80);
+ const box2=await page.locator('.rel-relationship-tooltip').boundingBox();assert.deepEqual(box1,box2);
+ await label.click();await page.locator('.rel-relationship-tooltip[data-pinned="true"]').waitFor();
+ await page.screenshot({path:'/tmp/erd-inspection-pinned.png'});
+ await page.getByRole('button',{name:'Close relationship details'}).click();
+ await page.locator('.rel-relationship-tooltip').waitFor({state:'hidden'});
+ assert.equal(await page.locator('.rel-dependency-active').count(),0);
+ await label.focus();await page.keyboard.press('Enter');
+ await page.locator('.rel-relationship-tooltip[data-pinned="true"]').waitFor();
+ await page.keyboard.press('Escape');await page.locator('.rel-relationship-tooltip').waitFor({state:'hidden'});
+ await page.evaluate(()=>document.documentElement.classList.add('dark'));
+ await label.click();await page.locator('.rel-relationship-tooltip[data-pinned="true"]').waitFor();
+ await page.screenshot({path:'/tmp/erd-inspection-pinned-dark.png'});
+ await page.keyboard.press('Escape');await page.locator('.rel-relationship-tooltip').waitFor({state:'hidden'});
+ // Save and apply a named group, then restore it after reload.
+ await page.getByRole('button',{name:/Tables ·/}).click();
+ await page.getByRole('textbox',{name:'Table group name'}).fill('People and orders');
+ await page.getByRole('button',{name:'Save group',exact:true}).click();
+ await page.getByRole('button',{name:'Show selected tables',exact:true}).click();
+ await page.reload();await page.waitForFunction(()=>document.querySelectorAll('[data-flow-node-id]').length===3);
+ await page.getByRole('button',{name:/Tables ·/}).click();await page.getByRole('button',{name:/People and orders/}).waitFor();
+ await page.getByRole('button',{name:'Close table picker'}).click();
+ await page.screenshot({path:'/tmp/erd-focused-canvas.png'});
+ assert.deepEqual(errors,[]);console.log(JSON.stringify({initialTables:1,clickReveal:true,dragReveal:true,stationaryInspection:true,pinnedCard:true,keyboardDismiss:true,darkTheme:true,savedGroup:true,errors}));
+}finally{await browser.close();}
