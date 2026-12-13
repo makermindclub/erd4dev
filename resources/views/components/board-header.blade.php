@@ -59,6 +59,7 @@
                     <a wire:navigate href="{{ route('erd.boards.er', $sourceDiagramId) }}">ER model</a>
                 @endif
                 <a class="is-active" aria-current="page">Relational model</a>
+                {{ $modelNotice ?? '' }}
             @endif
         </nav>
 

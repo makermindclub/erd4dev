@@ -45,6 +45,56 @@ class ProjectDashboard extends Component
     public array $importTables = [];
     public string $importTableScope = 'all';
     public string $importGroupName = '';
+    #[\Livewire\Attributes\Locked]
+    public bool $fileSelectionReady = false;
+    #[\Livewire\Attributes\Locked]
+    public array $fileTableCatalog = [];
+    #[\Livewire\Attributes\Locked]
+    public string $fileSelectionHash = '';
+
+    public function backToImportFile(): void
+    {
+        $this->fileSelectionReady = false; $this->fileTableCatalog = []; $this->fileSelectionHash = '';
+        $this->importTables = []; $this->importGroupName = ''; $this->importError = '';
+    }
+
+    private function fileHash(string $format): string
+    {
+        return hash('sha256', $format.'|'.$this->importDialect.'|'.($format === 'sql' ? $this->importSql : $this->importJson));
+    }
+
+    public function prepareFileImport(): void
+    {
+        $this->backToImportFile();
+        try {
+            $data = $this->importFormat === 'sql'
+                ? (new SqlDiagramImporter)->parse($this->importSql, $this->importDialect ?: null)['relational']
+                : JsonDiagramImporter::parse($this->importJson);
+            if (isset($data['tables']) && $data['tables'] !== []) $this->stageFileTables($data, $this->importFormat);
+        } catch (InvalidArgumentException $error) { $this->importError = $error->getMessage(); }
+    }
+
+    private function stageFileTables(array $data, string $format): bool
+    {
+        if ($data['tables'] === []) return true;
+        if ($this->fileSelectionReady && hash_equals($this->fileSelectionHash, $this->fileHash($format))) return true;
+        $this->fileTableCatalog = array_map(fn ($t) => ['id' => $t['id'], 'name' => $t['name'], 'columns' => count($t['columns'])], $data['tables']);
+        $this->importTables = array_column($data['tables'], 'id');
+        $this->fileSelectionHash = $this->fileHash($format); $this->fileSelectionReady = true;
+        return false;
+    }
+
+    private function selectFileTables(array $data): array
+    {
+        if ($data['tables'] === []) return $data;
+        $this->validate(['importGroupName' => 'string|max:60']);
+        $ids = RelationalCanvas::validateIds($data['tables'], $this->importTables);
+        $name = trim($this->importGroupName);
+        if (count($ids) !== count($data['tables']) || $name !== '') {
+            $data['visualization']['canvas'] = ['tableIds' => $ids, 'groups' => $name === '' ? [] : [['id' => 'initial', 'name' => $name, 'tableIds' => $ids]]];
+        }
+        return $data;
+    }
 
     public function updatedImportConnection(): void
     {
@@ -149,6 +199,7 @@ class ProjectDashboard extends Component
             $default = config('database.default');
             $this->importConnection = array_key_exists($default, $connections) ? $default : (array_key_first($connections) ?? '');
         }
+        $this->backToImportFile();
         $this->showImport = ! $this->showImport || $this->importFormat !== $format;
         $this->importFormat = in_array($format, ['sql', 'database'], true) ? $format : 'json';
         $this->importError = '';
@@ -168,6 +219,8 @@ class ProjectDashboard extends Component
 
         try {
             $data = $importer->parse($this->importSql, $this->importDialect ?: null);
+            if (!$this->stageFileTables($data['relational'], 'sql')) return;
+            $data['relational'] = $this->selectFileTables($data['relational']);
         } catch (InvalidArgumentException $exception) {
             $this->importError = $exception->getMessage();
 
@@ -229,6 +282,10 @@ class ProjectDashboard extends Component
 
         try {
             $data = JsonDiagramImporter::parse($this->importJson);
+            if (array_key_exists('tables', $data)) {
+                if (!$this->stageFileTables($data, 'json')) return;
+                $data = $this->selectFileTables($data);
+            }
         } catch (InvalidArgumentException $exception) {
             $this->importError = $exception->getMessage();
 

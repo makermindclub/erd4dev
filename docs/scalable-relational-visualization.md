@@ -44,7 +44,7 @@ Browser URLs are local disposable fixtures; IDs vary between installations. Impo
 
 Results:
 
-- PHP: 70 tests, 152,525 assertions.
+- PHP: 72 tests, 152,546 assertions.
 - JavaScript: 49 tests; the new pure router/view modules have over 80% measured line coverage. PHP coverage instrumentation is not installed on this host.
 - All 16 source/target handle combinations produce finite orthogonal paths and explicit terminal segments.
 - The reported crowded-port case has a dedicated geometric regression test.
@@ -93,3 +93,11 @@ node tests/browser/relational-stability-check.mjs http://127.0.0.1:18080/erd/boa
 ```
 
 The focused fixture must start with `users` alone selected from `tests/Fixtures/scalable-visualization.sql`. Browser checks cover one-time import with a subset, waiting references, click and drag expansion, drag-preview coordinates, unchanged existing positions, stationary hover, pinned details, keyboard dismissal, light/dark themes, saved groups after reload and zero browser errors. Server regressions check that unloaded column metadata stays out of HTML/snapshots, edits preserve unloaded tables, visible-edge deletion targets the correct FK, complete exports remain available, and configured database names reject DSN fragments. The existing connection form and pan/zoom stability checks also passed in local Compose.
+
+## File import selection and header notices
+
+Relational JSON and SQL uploads now parse into an initial table picker before creating a diagram. Pasted content reaches the same step through Continue. The picker has a search, selected/total count, Select all, Select matches, Clear and an optional group name. No diagram is created until the selection is confirmed. Changing content or SQL dialect invalidates the previous selection. Unknown or empty selections are rejected. Confirming a subset preserves all tables and foreign keys in storage. Conceptual ER JSON retains its existing import flow.
+
+Model origin, import warnings and ER drift information now live in the Info/Notices button next to Relational model. The popup closes through its close button, Escape or backdrop; keyboard focus returns to the trigger. A notice count keeps pending information discoverable without consuming canvas height. The existing regeneration confirmation remains in the popup for linked models.
+
+`node tests/browser/file-import-selection-check.mjs http://127.0.0.1:18080` verifies automatic selection after both file uploads, empty-selection rejection, a one-table initial canvas, waiting neighbor connectors, safe warning text, popup dismissal/focus, and canvas height. SQL is exercised in the light theme and JSON in the dark theme, with no browser errors. Integration tests also cover complete-model JSON round trips and changed-file selection invalidation.

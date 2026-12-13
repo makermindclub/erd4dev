@@ -581,6 +581,7 @@ class PackageIntegrationTest extends TestCase
             ->call('importProject')
             ->set('importJson', $json)
             ->call('importProject')
+            ->call('importProject')
             ->assertSet('importError', '')
             ->assertRedirect(route('erd.boards.relational', Diagram::sole()));
 
@@ -598,8 +599,42 @@ class PackageIntegrationTest extends TestCase
         Livewire::test(ProjectDashboard::class)
             ->set('importJson', $board->instance()->getJsonPreviewProperty())
             ->call('importProject')
+            ->call('importProject')
             ->assertRedirect();
         $this->assertSame($data, Diagram::latest('id')->first()->data);
+    }
+
+    public function test_file_imports_require_table_selection_and_preserve_the_complete_model(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        foreach (['sql', 'json'] as $format) {
+            $raw = $format === 'sql' ? file_get_contents(__DIR__.'/Fixtures/scalable-visualization.sql') : file_get_contents(__DIR__.'/Fixtures/relational-model.json');
+            $action = $format === 'sql' ? 'importSqlProject' : 'importProject';
+            $component = Livewire::test(ProjectDashboard::class)->call('toggleImport', $format)
+                ->set($format === 'sql' ? 'importSql' : 'importJson', $raw);
+            if ($format === 'sql') $component->set('importDialect', 'sqlite');
+            $before = Diagram::count();
+            $component->call($action)->assertNoRedirect()->assertSet('fileSelectionReady', true);
+            $this->assertSame($before, Diagram::count());
+            $catalog = $component->get('fileTableCatalog');
+            $component->set('importTables', [])->call($action)->assertNoRedirect();
+            $component->set('importTables', ['unknown'])->call($action)->assertNoRedirect();
+            $component->set('importTables', [$catalog[0]['id']])->set('importGroupName', 'Focus')->call($action)->assertRedirect();
+            $diagram = Diagram::latest('id')->first();
+            $this->assertCount(count($catalog), $diagram->data['tables']);
+            $this->assertSame([$catalog[0]['id']], $diagram->data['visualization']['canvas']['tableIds']);
+            Livewire::test(RelationalBoard::class, ['diagram' => $diagram])->assertCount('tables', 1);
+        }
+    }
+
+    public function test_changed_file_requires_a_fresh_selection(): void
+    {
+        Gate::define('erd.access', fn ($user = null) => true);
+        Livewire::test(ProjectDashboard::class)->call('toggleImport', 'sql')->set('importDialect', 'sqlite')
+            ->set('importSql', 'CREATE TABLE users (id INTEGER PRIMARY KEY);')->call('importSqlProject')
+            ->set('importSql', 'CREATE TABLE companies (id INTEGER PRIMARY KEY);')->call('importSqlProject')
+            ->assertNoRedirect()->assertSet('fileTableCatalog.0.name', 'companies');
+        $this->assertSame(0, Diagram::count());
     }
 
     public function test_invalid_relational_json_does_not_create_diagrams(): void

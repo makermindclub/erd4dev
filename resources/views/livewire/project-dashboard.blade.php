@@ -102,7 +102,28 @@
                 </label>
                 @error('importProjectName') <p class="er-import-error" role="alert">{{ $message }}</p> @enderror
 
-                @if ($importFormat === 'database')
+                @if ($fileSelectionReady && $importFormat !== 'database')
+                    <section x-data="{ search: '', choices: @js($fileTableCatalog) }" aria-label="Initial canvas tables">
+                        <h3>Choose tables for the canvas</h3>
+                        <p>All {{ count($fileTableCatalog) }} tables stay in the model. Choose which ones to display now and reveal related tables later.</p>
+                        <label class="er-import-field"><span>Find tables</span><input type="search" x-model="search" aria-label="Find file tables"></label>
+                        <div class="rel-picker-tools">
+                            <button type="button" @click="$wire.importTables = choices.map(t => t.id)">Select all</button>
+                            <button type="button" @click="$wire.importTables = [...new Set([...$wire.importTables, ...choices.filter(t => t.name.toLowerCase().includes(search.toLowerCase())).map(t => t.id)])]">Select matches</button>
+                            <button type="button" @click="$wire.importTables = []">Clear</button><span x-text="$wire.importTables.length + ' / ' + choices.length + ' selected'"></span>
+                        </div>
+                        <div class="rel-table-options">
+                            @foreach ($fileTableCatalog as $table)
+                                <label wire:key="file-table-{{ md5($table['id']) }}" data-table-name="{{ $table['name'] }}" x-show="$el.dataset.tableName.toLowerCase().includes(search.toLowerCase())">
+                                    <input type="checkbox" wire:model="importTables" value="{{ $table['id'] }}"><span>{{ $table['name'] }}</span><small>{{ $table['columns'] }} columns</small>
+                                </label>
+                            @endforeach
+                        </div>
+                        <label class="er-import-field"><span>Group name (optional)</span><input wire:model="importGroupName" maxlength="60" aria-label="Initial table group name"></label>
+                        @error('importGroupName')<p class="er-import-error" role="alert">{{ $message }}</p>@enderror
+                        <button type="button" wire:click="backToImportFile">Back to file</button>
+                    </section>
+                @elseif ($importFormat === 'database')
                     <p>Import an editable schema snapshot from a configured Laravel connection. Only metadata is read; editing the board does not change the source database.</p>
                     <div class="er-configured-connections" aria-label="Project connections">
                         @forelse ($this->databaseConnections as $name => $driver)
@@ -164,7 +185,7 @@
                                 readingImportFile = true;
                                 $wire.set('importError', '');
                                 file.text()
-                                    .then(text => $wire.set('importSql', text))
+                                    .then(text => $wire.set('importSql', text)).then(() => $wire.prepareFileImport())
                                     .catch(() => $wire.set('importError', 'Could not read the SQL file.'))
                                     .finally(() => readingImportFile = false);
                             ">
@@ -210,7 +231,7 @@
                                 readingImportFile = true;
                                 $wire.set('importError', '');
                                 file.text()
-                                    .then(text => $wire.set('importJson', text))
+                                    .then(text => $wire.set('importJson', text)).then(() => $wire.prepareFileImport())
                                     .catch(() => $wire.set('importError', 'Could not read the JSON file.'))
                                     .finally(() => readingImportFile = false);
                             "
@@ -227,7 +248,7 @@
                     <p class="er-import-error" role="alert">{{ $importError }}</p>
                 @endif
 
-                @if ($importFormat === 'json')
+                @if ($importFormat === 'json' && !$fileSelectionReady)
                     <details class="er-import-samples">
                         <summary>Try an example project</summary>
                         <div class="er-import-example">
@@ -243,7 +264,7 @@
                     <button type="button" class="er-import-cancel" wire:click="$set('showImport', false)">Cancel</button>
                     <button type="button" class="er-import-submit" wire:click="{{ match ($importFormat) { 'sql' => 'importSqlProject', 'database' => 'importDatabaseProject', default => 'importProject' } }}" wire:loading.attr="disabled" wire:target="importProject,importSqlProject,importDatabaseProject"
                         :disabled="readingImportFile">
-                        <span wire:loading.remove wire:target="importProject,importSqlProject,importDatabaseProject">Create imported project</span>
+                        <span wire:loading.remove wire:target="importProject,importSqlProject,importDatabaseProject">{{ $fileSelectionReady || $importFormat === 'database' ? 'Create imported project' : 'Continue' }}</span>
                         <span wire:loading wire:target="importProject,importSqlProject,importDatabaseProject">Importing…</span>
                     </button>
                 </div>

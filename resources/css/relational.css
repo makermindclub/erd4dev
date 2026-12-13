@@ -528,3 +528,13 @@ html:not(.dark) .rel-related-toggle, html:not(.dark) .rel-related-menu { backgro
 html:not(.dark) .rel-related-ghost { color: #334155; background: #f1f5f9bb; }
 .rel-table-options label > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rel-inspection-body p { overflow-wrap: anywhere; }
+
+/* Keep model context and import notices off the working canvas. */
+.rel-model-info-button { display: inline-flex; gap: 6px; align-items: center; border: 1px solid #64748b66 !important; background: transparent !important; color: #a5b4c7 !important; }
+.erd-workspace .rel-model-information .board-origin-status { padding: 0 0 18px; border: 0; background: transparent; flex-wrap: wrap; }
+.erd-workspace .rel-model-information .rel-import-notes { padding: 16px 0 0; margin: 0; border: 0; border-top: 1px solid #64748b44; background: transparent; }
+.rel-model-information .rel-import-notes h3 { font-size: 12px; font-weight: 600; color: #a5b4fc; }
+.rel-model-information .rel-import-notes li { overflow-wrap: anywhere; }
+.rel-model-information .rel-drift { margin: 18px 0 0; }
+html:not(.dark) .rel-model-info-button { color: #475569 !important; }
+html:not(.dark) .rel-model-information .rel-import-notes h3 { color: #4f46e5; }

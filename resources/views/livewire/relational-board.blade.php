@@ -24,6 +24,7 @@ x-data="{
     shortcutsCleanup: null,
     destroy() { this.shortcutsCleanup?.destroy(); },
     guideOpen: false,
+    modelInfoOpen: false,
     notice: '',
     noticeKind: 'success',
     noticeTimer: null,
@@ -58,7 +59,14 @@ x-data="{
         :show-laravel-tables-toggle="$hideLaravelTables || $this->laravelTableIds !== []" :hide-laravel-tables="$hideLaravelTables"
         :source-diagram-name="$sourceDiagramName" :tables-count="count($tables)"
         :columns-count="collect($tables)->sum(fn (array $table) => count($table['columns']))"
-        :foreign-keys-count="count($foreignKeys)" />
+        :foreign-keys-count="count($foreignKeys)">
+        <x-slot:modelNotice>
+            <button type="button" class="rel-model-info-button" x-ref="modelInfoTrigger" @click="modelInfoOpen = true; $nextTick(() => $refs.modelInfoClose.focus())"
+                :aria-expanded="String(modelInfoOpen)" aria-haspopup="dialog" aria-controls="model-information" aria-label="Model information and notices">
+                <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v5m0-9v1"/></svg> {{ count($warnings) + ($isOutdated ? 1 : 0) ? 'Notices · '.(count($warnings) + ($isOutdated ? 1 : 0)) : 'Info' }}
+            </button>
+        </x-slot:modelNotice>
+    </x-erd::board-header>
 
     <div class="rel-view-toolbar" aria-label="Table View">
         <button type="button" wire:click="openTablePicker" class="rel-table-picker-toggle">Tables · {{ count($tables) }}/{{ count($tableCatalog) }}</button>
@@ -104,58 +112,69 @@ x-data="{
         </div>
     @endif
 
-    <div class="board-origin-status">
-        @if ($sourceDiagramId)
-            <strong>Linked to ER</strong><span>Structure comes from {{ $sourceDiagramName }}.</span><a wire:navigate href="{{ route('erd.boards.er', $sourceDiagramId) }}">Edit in ER</a>
-        @else
-            <strong>Independent model</strong><span>Edit the imported structure here. The source database stays unchanged.</span>
-        @endif
-    </div>
+    <div x-show="modelInfoOpen" x-cloak class="rel-modal rel-model-information" id="model-information" role="dialog" aria-modal="true" aria-labelledby="model-information-title"
+        @click.self="modelInfoOpen = false; $refs.modelInfoTrigger.focus()"
+        @keydown.escape.window="if (modelInfoOpen) { modelInfoOpen = false; $refs.modelInfoTrigger.focus(); }"
+        @keydown.tab="const buttons = [...$el.querySelectorAll('button,a,summary')].filter(el => el.getClientRects().length); if ($event.shiftKey && $event.target === buttons[0]) { $event.preventDefault(); buttons.at(-1).focus(); } else if (!$event.shiftKey && $event.target === buttons.at(-1)) { $event.preventDefault(); buttons[0].focus(); }">
+        <div class="rel-modal-card">
+            <header><strong id="model-information-title">Model information</strong><button type="button" x-ref="modelInfoClose" @click="modelInfoOpen = false; $refs.modelInfoTrigger.focus()" aria-label="Close model information">×</button></header>
+            <div class="rel-structure-body">
+                <div class="board-origin-status">
+                    @if ($sourceDiagramId)
+                        <strong>Linked to ER</strong><span>Structure comes from {{ $sourceDiagramName }}.</span><a wire:navigate href="{{ route('erd.boards.er', $sourceDiagramId) }}">Edit in ER</a>
+                    @else
+                        <strong>Independent model</strong><span>Edit the imported structure here. The source database stays unchanged.</span>
+                    @endif
+                </div>
 
-    @if ($warnings !== [])
-        <details class="rel-import-notes">
-            <summary>Import notes ({{ count($warnings) }}) — review omitted structures</summary>
-            <p>These notes describe the imported snapshot. Your source database has not been changed.</p>
-            <ul>
-                @foreach ($warnings as $index => $warning)
-                    <li wire:key="import-note-{{ $index }}">{{ $warning }}</li>
-                @endforeach
-            </ul>
-        </details>
-    @endif
-
-    @if ($isOutdated)
-        {{-- The ER source changed after generation. Show drift and reuse the existing regeneration action and confirmation. --}}
-        <aside class="rel-drift" role="status" aria-live="polite">
-            <span class="rel-drift-icon" aria-hidden="true">!</span>
-
-            <div class="rel-drift-body">
-                <strong>This relational model is outdated</strong>
-                <p>ER model <b>{{ $sourceDiagramName }}</b> has changed since the last generation. Regenerate to apply its changes.</p>
-                <details>
-                    <summary>{{ count($drift) }} {{ count($drift) === 1 ? 'pending change' : 'pending changes' }}</summary>
-                    <ul>
-                        @foreach (array_slice($drift, 0, 12) as $change)
-                            <li wire:key="drift-{{ md5($change) }}">{{ $change }}</li>
-                        @endforeach
-                        @if (count($drift) > 12)
-                            <li class="rel-drift-more">and {{ count($drift) - 12 }} more…</li>
-                        @endif
-                    </ul>
-                </details>
-                @if ($isCustomized)
-                    <p class="rel-drift-note">Manual edits to this board will also be replaced.</p>
+                @if ($warnings !== [])
+                    <section class="rel-import-notes">
+                        <h3>Import notes ({{ count($warnings) }})</h3>
+                        <p>These notes describe the imported snapshot. Your source database has not been changed.</p>
+                        <ul>
+                            @foreach ($warnings as $index => $warning)
+                                <li wire:key="import-note-{{ $index }}">{{ $warning }}</li>
+                            @endforeach
+                        </ul>
+                    </section>
                 @endif
-            </div>
 
-            <button type="button" class="rel-drift-action" wire:click="regenerate"
-                wire:confirm="Regenerating replaces all manual edits with the current ER model. Continue?"
-                wire:loading.attr="disabled" wire:target="regenerate">
-                <span wire:loading.remove wire:target="regenerate">Regenerate from ER</span>
-                <span wire:loading wire:target="regenerate">Regenerating…</span>
-            </button>
-        </aside>
-    @endif
+                @if ($isOutdated)
+                    {{-- The ER source changed after generation. Show drift and reuse the existing regeneration action and confirmation. --}}
+                    <aside class="rel-drift" role="status" aria-live="polite">
+                        <span class="rel-drift-icon" aria-hidden="true">!</span>
+
+                        <div class="rel-drift-body">
+                            <strong>This relational model is outdated</strong>
+                            <p>ER model <b>{{ $sourceDiagramName }}</b> has changed since the last generation. Regenerate to apply its changes.</p>
+                            <details>
+                                <summary>{{ count($drift) }} {{ count($drift) === 1 ? 'pending change' : 'pending changes' }}</summary>
+                                <ul>
+                                    @foreach (array_slice($drift, 0, 12) as $change)
+                                        <li wire:key="drift-{{ md5($change) }}">{{ $change }}</li>
+                                    @endforeach
+                                    @if (count($drift) > 12)
+                                        <li class="rel-drift-more">and {{ count($drift) - 12 }} more…</li>
+                                    @endif
+                                </ul>
+                            </details>
+                            @if ($isCustomized)
+                                <p class="rel-drift-note">Manual edits to this board will also be replaced.</p>
+                            @endif
+                        </div>
+
+                        <button type="button" class="rel-drift-action" wire:click="regenerate"
+                            wire:confirm="Regenerating replaces all manual edits with the current ER model. Continue?"
+                            wire:loading.attr="disabled" wire:target="regenerate">
+                            <span wire:loading.remove wire:target="regenerate">Regenerate from ER</span>
+                            <span wire:loading wire:target="regenerate">Regenerating…</span>
+                        </button>
+                    </aside>
+                @endif
+
+            </div>
+        </div>
+    </div>
 
     <div x-show="guideOpen" x-cloak class="rel-guide" @keydown.escape.window="guideOpen = false">
         <p><kbd>Ctrl/Cmd + S</kbd> saves. @if ($sourceDiagramId === null) <kbd>Delete</kbd> removes the selection. Use <strong>New table</strong> to edit table names and columns directly on the board. Configure FKs in <strong>Relationships</strong>. @endif</p>
